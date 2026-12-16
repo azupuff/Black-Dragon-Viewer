@@ -26,6 +26,22 @@ output="${BD_OUTPUT_DIR:-macOS-build}"
 standalone="$output/Black Dragon.app"
 mkdir -p "$output"
 ditto "$app" "$standalone"
+if [[ "${BD_DISTRIBUTION:-0}" == 1 ]]; then
+  # The linker includes absolute object paths in its debug map even when
+  # compiler diagnostics use relative files. Strip only our own binaries.
+  plugin="$standalone/Contents/Resources/SLPlugin.app/Contents"
+  for binary in "$standalone/Contents/MacOS/Black Dragon" \
+                "$standalone/Contents/Frameworks/libllwebrtc.dylib" \
+                "$plugin/MacOS/SLPlugin" "$plugin"/Frameworks/media_plugin_*.dylib; do
+    strip -S -o "$output/stripped" "$binary"
+    codesign --force --sign - "$output/stripped"
+    mv "$output/stripped" "$binary"
+    if LC_ALL=C grep -aqF "$PWD/" "$binary"; then
+      echo "Unexpected local path in $binary" >&2
+      exit 1
+    fi
+  done
+fi
 codesign --force --sign - "$standalone"/Contents/Frameworks/*.dylib
 codesign --force --sign - "$standalone"
 codesign --verify --strict "$standalone"

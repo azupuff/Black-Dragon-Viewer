@@ -15,7 +15,7 @@ fi
 staging=$(mktemp -d "$output/.package.XXXXXXXX")
 trap 'rm -rf "$staging"' EXIT
 mkdir "$staging/image"
-BD_OUTPUT_DIR="$staging/image" ./scripts/build-macos-arm64.sh
+BD_DISTRIBUTION=1 BD_OUTPUT_DIR="$staging/image" ./scripts/build-macos-arm64.sh
 ln -s /Applications "$staging/image/Applications"
 cp LICENSE "$staging/image/License.txt"
 cp doc/macos-install.txt "$staging/image/Install.txt"
