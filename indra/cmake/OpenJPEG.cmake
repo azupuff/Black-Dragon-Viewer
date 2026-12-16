@@ -14,6 +14,8 @@ else (USESYSTEMLIBS)
     set(OPENJPEG_LIBRARIES 
         debug openjpegd
         optimized openjpeg)
+  elseif(DARWIN)
+    find_library(OPENJPEG_LIBRARIES NAMES openjp2 PATHS "${LIBS_PREBUILT_DIR}/lib/release" NO_DEFAULT_PATH REQUIRED)
   else(WINDOWS)
     set(OPENJPEG_LIBRARIES openjpeg)
   endif(WINDOWS)

@@ -101,6 +101,8 @@ void hideNSCursorTillMove(bool hide);
 void requestUserAttention();
 long showAlert(std::string title, std::string text, int type);
 
+bool isNSWindowFullscreen(NSWindowRef window);
+void toggleNSWindowFullscreen(NSWindowRef window);
 NSWindowRef createNSWindow(int x, int y, int width, int height);
 
 #include <OpenGL/OpenGL.h>

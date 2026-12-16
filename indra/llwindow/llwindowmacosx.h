@@ -54,6 +54,10 @@ public:
     void minimize() override;
     void restore() override;
     bool getFullscreen();
+    bool getFullscreenWindow() override;
+    void setFullscreenWindow(bool fullscreen) override;
+    bool getRestoredPosition(LLCoordScreen *position) override { return !getFullscreenWindow() && getPosition(position); }
+    bool getRestoredSize(LLCoordScreen *size) override { return !getFullscreenWindow() && getSize(size); }
     bool getPosition(LLCoordScreen *position) override;
     bool getSize(LLCoordScreen *size) override;
     bool getSize(LLCoordWindow *size) override;

@@ -132,7 +132,11 @@
 #include "llnamelistctrl.h"
 #include "llmenugl.h"
 //BD - Open Log Path
+#if LL_WINDOWS
 #include <shellapi.h>
+#elif LL_DARWIN
+#include "llappviewermacosx-objc.h"
+#endif
 
 #include <string>
 #include <iostream>
@@ -142,7 +146,6 @@
 
 #include "llperfstats.h"
 
-#include <dxgi1_4.h>
 
 const F32 BANDWIDTH_UPDATER_TIMEOUT = 0.5f;
 char const* const VISIBILITY_DEFAULT = "default";
@@ -1816,12 +1819,16 @@ void LLFloaterPreference::onOpen(std::string path)
 	if (path.empty())
 		return;
 
+#if LL_DARWIN
+    openFolderInFinder(path);
+#elif LL_WINDOWS
     std::wstring url_utf16 = ll_convert<std::wstring>(path);
 	SHELLEXECUTEINFO sei = { sizeof(sei) };
 	sei.nShow = SW_SHOWNORMAL;
 	sei.lpVerb = L"open";
 	sei.lpFile = url_utf16.c_str();
 	ShellExecuteEx(&sei);
+#endif
 }
 
 //BD - Expandable Tabs
@@ -3217,7 +3224,7 @@ void LLFloaterPreference::onLanguageChange()
 void LLFloaterPreference::onNotificationsChange(const std::string& OptionName)
 {
 	//BD
-	mNotificationOptions[OptionName] = getChild<LLRadioGroup>(OptionName)->getSelectedValue();
+	mNotificationOptions[OptionName] = getChild<LLRadioGroup>(OptionName)->getSelectedValue().asString();
 
 	bool show_notifications_alert = true;
 	for (notifications_map::iterator it_notification = mNotificationOptions.begin(); it_notification != mNotificationOptions.end(); it_notification++)

@@ -963,6 +963,19 @@ bool LLWindowMacOSX::maximize()
     return mMaximized;
 }
 
+bool LLWindowMacOSX::getFullscreenWindow()
+{
+    return mWindow && isNSWindowFullscreen(mWindow);
+}
+
+void LLWindowMacOSX::setFullscreenWindow(bool fullscreen)
+{
+    if (mWindow && fullscreen != getFullscreenWindow())
+    {
+        toggleNSWindowFullscreen(mWindow);
+    }
+}
+
 bool LLWindowMacOSX::getFullscreen()
 {
     return mFullscreen;

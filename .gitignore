@@ -91,3 +91,6 @@ web/secondlife.com.*
 
 .env
 .vscode
+
+# Standalone local Mac app
+/macOS-build/

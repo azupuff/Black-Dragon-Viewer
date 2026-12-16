@@ -230,6 +230,12 @@ bool LLFloaterSnapshot::postBuild()
 	mSnapshotAutoscale = false;
 
 	getBigPreview();
+	// The snapshot layer sits above ordinary floaters. Keep the enlarged
+	// preview in that same layer so it can come forward when requested.
+	if (mBigPreviewFloater)
+	{
+		gSnapshotFloaterView->addChild(mBigPreviewFloater);
+	}
 	mPreviewHandle = previewp->getHandle();
 	previewp->setContainer(this);
 	previewp->setThumbnailPlaceholderRect(getThumbnailPlaceholderRect());
@@ -356,6 +362,11 @@ void LLFloaterSnapshot::onExtendFloater()
 //virtual
 void LLFloaterSnapshot::onClose(bool app_quitting)
 {
+	if (!app_quitting && isPreviewVisible())
+	{
+		LLFloaterReg::hideInstance("big_preview");
+	}
+
 	getParent()->setMouseOpaque(FALSE);
 
 	//unfreeze everything, hide fullscreen preview
@@ -1158,7 +1169,7 @@ void LLFloaterSnapshot::onClickBigPreview()
     else
     {
         attachPreview();
-        LLFloaterReg::showInstance("big_preview");
+        LLFloaterReg::showInstance("big_preview", LLSD(), true);
     }
 
 	//unfreeze everything else

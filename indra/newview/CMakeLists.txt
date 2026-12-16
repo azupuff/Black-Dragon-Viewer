@@ -534,7 +534,7 @@ set(viewer_SOURCE_FILES
     llpanelteleporthistory.cpp
     llpaneltiptoast.cpp
     llpanelpulldown.cpp
-    llpanelvoicedevicesettings.cpp
+    # Black Dragon implements LLPanelVoiceDeviceSettings in llfloaterpreference.cpp.
     llpanelvolume.cpp
     llpanelvolumepulldown.cpp
     llpanelwearing.cpp
@@ -1223,7 +1223,6 @@ set(viewer_HEADER_FILES
     llpanelteleporthistory.h
     llpaneltiptoast.h
     llpanelpulldown.h
-    llpanelvoicedevicesettings.h
     llpanelvolume.h
     llpanelvolumepulldown.h
     llpanelwearing.h
@@ -1524,8 +1523,8 @@ if (DARWIN)
   # Add resource files to the project.
   set(viewer_RESOURCE_FILES
     blackdragon.icns
-    Info-BlackDragon.plist
-    SecondLife.xib/
+    Info-SecondLife.plist
+    $<$<BOOL:${XCODE}>:SecondLife.xib>
     # CMake doesn't seem to support Xcode language variants well just yet
     English.lproj/InfoPlist.strings
     English.lproj/language.txt
@@ -1794,6 +1793,11 @@ list(APPEND EVENT_HOST_SCRIPTS ${EVENT_HOST_SCRIPT_GLOB_LIST})
 set(PACKAGE ON CACHE BOOL
     "Add a package target that builds an installer package.")
 
+if (DARWIN AND NOT XCODE)
+  # Keep diagnostics visible when porting the Windows viewer to AppleClang.
+  target_compile_options(${VIEWER_BINARY_NAME} PRIVATE -Wno-error)
+endif()
+
 if(USE_PRECOMPILED_HEADERS)
   target_precompile_headers( ${VIEWER_BINARY_NAME} PRIVATE llviewerprecompiledheaders.h )
 endif(USE_PRECOMPILED_HEADERS)
@@ -2016,7 +2020,6 @@ if (WINDOWS)
 elseif (DARWIN)
     set_target_properties(${VIEWER_BINARY_NAME}
         PROPERTIES
-        RESOURCE SecondLife.xib
         LINK_FLAGS_RELEASE "${LINK_FLAGS_RELEASE} -Xlinker -dead_strip"
         )
     if(HAVOK)
@@ -2235,14 +2238,19 @@ if (DARWIN)
   set(product "${VIEWER_CHANNEL}")
   set(MACOSX_EXECUTABLE_NAME "${VIEWER_CHANNEL}")
   set(MACOSX_BUNDLE_INFO_STRING "${VIEWER_CHANNEL}")
-  set(MACOSX_BUNDLE_ICON_FILE "secondlife.icns")
-  set(MACOSX_BUNDLE_GUI_IDENTIFIER "com.secondlife.indra.viewer")
+  set(MACOSX_BUNDLE_ICON_FILE "blackdragon.icns")
+  set(MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.azupuff.blackdragon")
   set(MACOSX_BUNDLE_LONG_VERSION_STRING "${VIEWER_CHANNEL} ${VIEWER_SHORT_VERSION}.${VIEWER_VERSION_REVISION}")
   set(MACOSX_BUNDLE_BUNDLE_NAME "BlackDragon")
   set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${VIEWER_SHORT_VERSION}.${VIEWER_VERSION_REVISION}")
   set(MACOSX_BUNDLE_BUNDLE_VERSION "${VIEWER_SHORT_VERSION}${VIEWER_MACOSX_PHASE}${VIEWER_REVISION}")
   set(MACOSX_BUNDLE_COPYRIGHT "Copyright © Linden Research, Inc. 2020")
-  set(MACOSX_BUNDLE_NSMAIN_NIB_FILE "BlackDragon.nib")
+  if (XCODE)
+    set_target_properties(${VIEWER_BINARY_NAME} PROPERTIES RESOURCE SecondLife.xib)
+    set(VIEWER_NIB_ENTRY "<key>NSMainNibFile</key><string>SecondLife</string>")
+  else()
+    set(VIEWER_NIB_ENTRY "")
+  endif()
   set(MACOSX_BUNDLE_NSPRINCIPAL_CLASS "LLApplication")
 
   # https://blog.kitware.com/upcoming-in-cmake-2-8-12-osx-rpath-support/
@@ -2255,17 +2263,12 @@ if (DARWIN)
     # From Contents/MacOS/SecondLife, look in Contents/Frameworks
     BUILD_WITH_INSTALL_RPATH 1
     INSTALL_RPATH "@executable_path/../Frameworks"
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info-BlackDragon.plist"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info-SecondLife.plist"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${MACOSX_BUNDLE_GUI_IDENTIFIER}"
     )
 
   set(VIEWER_APP_BUNDLE "${CMAKE_CURRENT_BINARY_DIR}/$<IF:$<BOOL:${LL_GENERATOR_IS_MULTI_CONFIG}>,$<CONFIG>,>/${product}.app")
   set(VIEWER_APP_EXE "${VIEWER_APP_BUNDLE}/Contents/MacOS/${product}")
-
-  configure_file(
-     "${CMAKE_CURRENT_SOURCE_DIR}/Info-BlackDragon.plist"
-     "${VIEWER_APP_BUNDLE}/Contents/Info.plist"
-    )
 
   add_custom_command(
     TARGET ${VIEWER_BINARY_NAME} POST_BUILD
@@ -2278,6 +2281,7 @@ if (DARWIN)
       "--bugsplat=${BUGSPLAT_DB}"
       "--discord=${USE_DISCORD}"
       "--openal=${USE_OPENAL}"
+      "--fmodstudio=$<IF:$<TARGET_EXISTS:ll::fmodstudio>,ON,OFF>"
       "--tracy=${USE_TRACY}"
       --build=${CMAKE_CURRENT_BINARY_DIR}
       --buildtype=$<CONFIG>
@@ -2311,6 +2315,7 @@ if (DARWIN)
               "--bugsplat=${BUGSPLAT_DB}"
               "--discord=${USE_DISCORD}"
               "--openal=${USE_OPENAL}"
+              "--fmodstudio=$<IF:$<TARGET_EXISTS:ll::fmodstudio>,ON,OFF>"
               "--tracy=${USE_TRACY}"
               --build=${CMAKE_CURRENT_BINARY_DIR}
               --buildtype=$<CONFIG>

@@ -60,8 +60,6 @@
 #include "llvoavatarself.h"
 #include "lltexlayer.h"
 
-#include "windows.h"
-#include "psapi.h"
 
 extern F32 texmem_lower_bound_scale;
 

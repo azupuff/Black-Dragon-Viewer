@@ -31,5 +31,6 @@
 #include <vector>
 
 void force_ns_sxeption();
+void openFolderInFinder(const std::string& path);
 
 #endif // LL_LLAPPVIEWERMACOSX_OBJC_H

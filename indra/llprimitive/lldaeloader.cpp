@@ -1078,7 +1078,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
                 LLModel* mdl = *i;
                 if(mdl->getStatus() != LLModel::NO_ERRORS)
                 {
-                    setLoadState(ERROR_MODEL + mdl->getStatus()) ;
+                    setLoadState(ERROR_MODEL + static_cast<S32>(mdl->getStatus())) ;
                     return false; //abort
                 }
 

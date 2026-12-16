@@ -134,17 +134,10 @@ S32 LLPrimTextureList::copyTexture(const U8 index, const LLTextureEntry& te)
         return TEM_CHANGE_NONE;
     }
 
-        // we're changing an existing entry
-    llassert(mEntryList[index]);
-    delete (mEntryList[index]);
-    if  (&te)
-    {
-        mEntryList[index] = te.newCopy();
-    }
-    else
-    {
-        mEntryList[index] = LLPrimTextureList::newTextureEntry();
-    }
+    // Copy before deleting in case the source is this same entry.
+    LLTextureEntry* replacement = te.newCopy();
+    delete mEntryList[index];
+    mEntryList[index] = replacement;
     return TEM_CHANGE_TEXTURE;
 }
 

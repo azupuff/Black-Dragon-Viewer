@@ -802,7 +802,7 @@ bool BDFunctions::doLoadPreset(const std::string& path)
 // static
 std::string BDFunctions::getWindlightDir(std::string folder, bool system)
 {
-	if (folder.empty()) return NULL;
+	if (folder.empty()) return {};
 
 	ELLPath path_enum = system ? LL_PATH_APP_SETTINGS : LL_PATH_USER_SETTINGS;
 
@@ -846,12 +846,12 @@ std::string BDFunctions::fetchRemoteVersion()
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10);
-        curl_easy_setopt(curl, CURLOPT_CAINFO, "cacert.pem");
+        curl_easy_setopt(curl, CURLOPT_CAINFO, gDirUtilp->getCAFile().c_str());
         curl_easy_setopt(curl, CURLOPT_USERAGENT, "BlackDragonUpdater/1.0");
 
         CURLcode res = curl_easy_perform(curl);
 
-        S32 httpCode = 0;
+        long httpCode = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
 
         LL_INFOS() << "HTTP Code: " << httpCode << LL_ENDL;

@@ -23,8 +23,6 @@
  * $/LicenseInfo$
  */
 
-#extension GL_ARB_texture_rectangle : enable
-#extension GL_ARB_shader_texture_lod : enable
 
 /*[EXTRA_CODE_HERE]*/
 
@@ -96,11 +94,11 @@ void main()
     
     float fade = max(falloff_multiplier / depth, 1.0);
     shaftify = (shaftify / fade) * godray_multiplier;
-#if GODRAYS_FADE
+#ifdef GODRAYS_FADE
     fade = 0.0;
     if(sun_dir.z < 0.0)
     {
-        fade = clamp(1 - dot(sun_dir.xy * 1.2, sun_dir.xy * 1.8), 0, 1);
+        fade = clamp(1.0 - dot(sun_dir.xy * 1.2, sun_dir.xy * 1.8), 0.0, 1.0);
     }
     shaftify *= fade;
 #endif

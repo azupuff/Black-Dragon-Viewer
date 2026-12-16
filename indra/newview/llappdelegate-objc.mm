@@ -393,6 +393,45 @@ struct AttachmentInfo
 
 @implementation LLApplication
 
+// Command Line Tools builds have no ibtool. Supply the outlets normally
+// connected by SecondLife.xib before Cocoa posts its launch notifications.
+- (void)finishLaunching
+{
+    if (!self.delegate && ![[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSMainNibFile"])
+    {
+        // NSApplication's delegate and the window outlets are non-owning.
+        static LLAppDelegate *delegate = [[LLAppDelegate alloc] init];
+        self.delegate = delegate;
+        delegate.window = (LLNSWindow *)createNSWindow(196, 240, 1024, 600);
+        delegate.window.title = @"Black Dragon";
+        [delegate.window center];
+
+        delegate.inputWindow = [[LLUserInputWindow alloc]
+            initWithContentRect:NSMakeRect(272, 176, 938, 42)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskUtilityWindow | NSWindowStyleMaskResizable
+            backing:NSBackingStoreBuffered defer:NO];
+        delegate.inputWindow.hidesOnDeactivate = YES;
+        delegate.inputView = [[LLNonInlineTextView alloc] initWithFrame:delegate.inputWindow.contentView.bounds];
+        delegate.inputWindow.contentView = delegate.inputView;
+
+        NSMenu *bar = [[[NSMenu alloc] init] autorelease];
+        NSMenu *app = [[[NSMenu alloc] initWithTitle:@"Black Dragon"] autorelease];
+        [bar addItemWithTitle:@"Black Dragon" action:NULL keyEquivalent:@""].submenu = app;
+        [app addItemWithTitle:@"About Black Dragon" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+        [app addItemWithTitle:@"Hide Black Dragon" action:@selector(hide:) keyEquivalent:@"h"];
+        [app addItemWithTitle:@"Quit Black Dragon" action:@selector(terminate:) keyEquivalent:@"q"];
+        NSMenu *edit = [[[NSMenu alloc] initWithTitle:@"Edit"] autorelease];
+        [bar addItemWithTitle:@"Edit" action:NULL keyEquivalent:@""].submenu = edit;
+        [edit addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+        [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+        [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+        [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+        [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+        self.mainMenu = bar;
+    }
+    [super finishLaunching];
+}
+
 - (void)sendEvent:(NSEvent *)event
 {
     [super sendEvent:event];

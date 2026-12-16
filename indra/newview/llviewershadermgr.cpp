@@ -2936,7 +2936,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         if (gSavedSettings.getBOOL("RenderVolumetricLightingDirectional"))
         {
-            gDeferredSoftenProgram.addPermutation("GODRAYS_FADE", "1");
+            gVolumetricLightProgram.addPermutation("GODRAYS_FADE", "1");
         }
 
         if (!gSavedSettings.getBOOL("RenderDepthOfField"))

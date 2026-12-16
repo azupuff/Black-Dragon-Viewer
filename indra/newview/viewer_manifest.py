@@ -73,6 +73,7 @@ class ViewerManifest(LLManifest):
 
                 # include the entire shaders directory recursively
                 self.path("shaders")
+                self.path("camera")
                 # include the extracted list of contributors
                 contributions_path = os.path.join(self.args['source'], "..", "..", "doc", "contributions.txt")
                 contributor_names = self.extract_names(contributions_path)
@@ -147,6 +148,7 @@ class ViewerManifest(LLManifest):
                     with self.prefix(src_dst="*/textures"):
                             self.path("*/*.jpg")
                             self.path("*/*.png")
+                            self.path("*/*.PNG")
                             self.path("*.tga")
                             self.path("*.j2c")
                             self.path("*.png")
@@ -162,6 +164,8 @@ class ViewerManifest(LLManifest):
                     with self.prefix(src="*/html", dst="*/html"):
                         self.path("*/*/*/*.js")
                         self.path("*/*/*.html")
+                        self.path("*.png")
+                        self.path("*/*/*.gif")
 
             #build_data.json.  Standard with exception handling is fine.  If we can't open a new file for writing, we have worse problems
             #platform is computed above with other arg parsing
@@ -900,7 +904,7 @@ class Darwin_x86_64_Manifest(ViewerManifest):
 
                 # WebRTC libraries
                 with self.prefix(src=os.path.join(self.args['build'], os.pardir,
-                                          'sharedlibs', self.args['buildtype'], 'Resources')):
+                                          'sharedlibs', self.args['configuration'], 'Resources')):
                     for libfile in (
                             'libllwebrtc.dylib',
                     ):
@@ -971,8 +975,7 @@ class Darwin_x86_64_Manifest(ViewerManifest):
                 super().construct()
 
                 # need .icns file referenced by Info.plist
-                with self.prefix(src=self.icon_path(), dst="") :
-                    self.path("secondlife.icns")
+                self.path("blackdragon.icns")
 
                 # Copy in the updater script and helper modules
                 self.path(src=os.path.join(pkgdir, 'VMP'), dst="updater")
@@ -1146,6 +1149,10 @@ class Darwin_x86_64_Manifest(ViewerManifest):
                 tarball.add(self.get_dst_prefix(),
                             arcname=self.app_name() + ".app")
             self.set_github_output_path('viewer_app', tarpath)
+
+
+class Darwin_arm64_Manifest(Darwin_x86_64_Manifest):
+    """Native Apple Silicon uses the same bundle layout as universal builds."""
 
 
 class LinuxManifest(ViewerManifest):

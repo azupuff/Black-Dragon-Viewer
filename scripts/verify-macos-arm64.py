@@ -1,0 +1,46 @@
+"""Check a local Black Dragon bundle before launching it."""
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+
+app = Path(sys.argv[1]).resolve() / "Contents"
+source = Path(__file__).resolve().parents[1] / "indra" / "newview"
+resources = app / "Resources"
+plugin = resources / "SLPlugin.app" / "Contents"
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def executable(contents):
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    return contents / "MacOS" / info["CFBundleExecutable"]
+
+
+for binary in [
+    executable(app), executable(plugin),
+    *[app / "Frameworks" / f"lib{name}.dylib" for name in ("llwebrtc", "openal", "alut", "ndofdev")],
+    plugin / "Frameworks" / "media_plugin_cef.dylib",
+    plugin / "Frameworks" / "media_plugin_libvlc.dylib",
+    plugin / "Frameworks" / "Chromium Embedded Framework.framework" / "Chromium Embedded Framework",
+]:
+    subprocess.run(["lipo", "-verify_arch", "arm64", str(binary)], check=True)
+
+for pattern in [
+    "app_settings/camera/*.xml", "app_settings/settings_blackdragon.xml",
+    "skins/default/xui/en/floater_snapshot.xml", "skins/default/xui/en/floater_big_preview.xml",
+    "skins/default/xui/en/floater_poser*.xml", "skins/default/xui/en/floater_camera*.xml",
+    "app_settings/shaders/class1/deferred/SMAAResolve*.glsl",
+    "app_settings/shaders/class*/deferred/volumetricLightF.glsl",
+    "featuretable_mac.txt", "blackdragon.icns",
+]:
+    files = list(source.glob(pattern))
+    require(files, f"No source files for {pattern}")
+    for original in files:
+        copy = resources / original.relative_to(source)
+        require(copy.read_bytes() == original.read_bytes(), f"Outdated resource {copy}")
+
+print("Verified arm64 viewer, media plugins, audio libraries and photography resources.")

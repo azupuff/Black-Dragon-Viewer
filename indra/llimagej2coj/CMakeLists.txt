@@ -13,9 +13,12 @@ include_directories(
     ${OPENJPEG_INCLUDE_DIR}
     )
 
-set(llimagej2coj_SOURCE_FILES
-    llimagej2coj.cpp
-    )
+if(DARWIN)
+    # The Mac package ships the OpenJPEG 2 API, unlike the Windows package.
+    set(llimagej2coj_SOURCE_FILES llimagej2coj_openjp2.cpp)
+else()
+    set(llimagej2coj_SOURCE_FILES llimagej2coj.cpp)
+endif()
 
 set(llimagej2coj_HEADER_FILES
     CMakeLists.txt

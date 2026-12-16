@@ -787,7 +787,7 @@ void LLScrollListMultiSlider::setWidth(S32 width)
 }
 
 
-void LLScrollListMultiSlider::draw(const LLUIColor& color, const LLUIColor& highlight_color)	 const
+void LLScrollListMultiSlider::draw(const LLColor4& color, const LLColor4& highlight_color)
 {
 	mMultiSlider->draw();
 }

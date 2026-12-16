@@ -220,6 +220,16 @@ OSErr setImageCursor(CursorRef ref)
 // Now for some unholy juggling between generic pointers and casting them to Obj-C objects!
 // Note: things can get a bit hairy from here.  This is not for the faint of heart.
 
+bool isNSWindowFullscreen(NSWindowRef window)
+{
+    return ([(NSWindow *)window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+}
+
+void toggleNSWindowFullscreen(NSWindowRef window)
+{
+    [(NSWindow *)window toggleFullScreen:nil];
+}
+
 NSWindowRef createNSWindow(int x, int y, int width, int height)
 {
     LLNSWindow *window = [[LLNSWindow alloc]initWithContentRect:NSMakeRect(x, y, width, height)

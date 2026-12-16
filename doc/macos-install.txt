@@ -1,0 +1,21 @@
+Black Dragon for Apple Silicon
+Unofficial macOS preview maintained by azupuff
+
+1. Quit any running copy of Black Dragon.
+2. Drag Black Dragon to the Applications shortcut in this window.
+3. Eject the disk image. Open Black Dragon from Applications.
+
+This community build was tested on an M4 Pro with macOS 27.2.1.
+It has a local ad hoc signature and has not been notarized by Apple.
+macOS may block the downloaded app. Verify the download and use only
+the source you trust. Do not disable system security protections.
+
+Press Command-Shift-S in-world to open Snapshot. Choose Save to Disk
+and PNG (Lossless) to save a local photo. The legacy Vivox voice helper
+is Intel-only. WebRTC is native. Voice and 4K export need more testing.
+
+Source, releases and issue tracker
+https://github.com/azupuff/Black-Dragon-Viewer
+
+License and third-party notices
+See License.txt and the app's Contents/Resources/licenses.txt.

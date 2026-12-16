@@ -506,7 +506,7 @@ bool idle_startup()
         if (gSavedSettings.getBOOL("RenderVSyncEnable"))
         {
             LL_INFOS("Window") << "Temporarily disabling vertical sync" << LL_ENDL;
-            wglSwapIntervalEXT(0);
+            gViewerWindow->getWindow()->toggleVSync(false);
         }
 		
         static bool first_call = true;
@@ -2645,7 +2645,7 @@ bool idle_startup()
 		if (gSavedSettings.getBOOL("RenderVSyncEnable"))
 		{
 			LL_INFOS("Window") << "Re-enabling vertical sync" << LL_ENDL;
-			wglSwapIntervalEXT(1);
+			gViewerWindow->getWindow()->toggleVSync(true);
 		}
 
 		return true;

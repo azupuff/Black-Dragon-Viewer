@@ -231,6 +231,11 @@ std::string string_from_guid(const GUID &guid)
 
     return res;
 }
+#elif LL_DARWIN
+static bool macos_devices_callback(std::string&, LLSD& data, void*)
+{
+    return LLViewerJoystick::getInstance()->initDevice(nullptr, data["product"].asString(), data);
+}
 #endif
 
 // -----------------------------------------------------------------------------

@@ -1,5 +1,15 @@
 Black Dragon Viewer
 ====================
+## Unofficial macOS preview for Apple Silicon
+
+[Download the Mac disk image from Releases](https://github.com/azupuff/Black-Dragon-Viewer/releases) · [Build and testing guide](doc/macos-arm64.md)
+
+Open the DMG, drag **Black Dragon** to **Applications**, then eject the disk image. This community fork is maintained independently by azupuff. The preview uses an ad hoc signature and lacks Apple notarization, so macOS may block it. Tested on an M4 Pro with macOS 27.2.1.
+
+Press **Command–Shift–S** in-world to take a snapshot. The viewer runs natively on Apple Silicon. The legacy Vivox voice helper is Intel-only.
+
+## Original project
+
 This project manages the source code for the
 [Black Dragon](https://niranv-sl.blogspot.de/) Viewer.
 

@@ -37,7 +37,7 @@
 #include "llviewerjointattachment.h"
 #include "llviewerjoint.h"
 #include "llvoavatarself.h"
-#include "llwindowwin32.h"
+#include "llwindow.h"
 #include "pipeline.h"
 
 #include "llviewerobjectlist.h"

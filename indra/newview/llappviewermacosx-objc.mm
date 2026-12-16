@@ -33,6 +33,17 @@
 
 #include "llappviewermacosx-objc.h"
 
+void openFolderInFinder(const std::string& path)
+{
+    @autoreleasepool {
+        NSString *folder = [NSString stringWithUTF8String:path.c_str()];
+        if (folder)
+        {
+            [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:folder isDirectory:YES]];
+        }
+    }
+}
+
 void force_ns_sxeption()
 {
     NSException *exception = [NSException exceptionWithName:@"Forced NSException" reason:nullptr userInfo:nullptr];
