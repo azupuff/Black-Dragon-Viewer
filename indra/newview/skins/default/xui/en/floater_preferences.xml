@@ -323,6 +323,8 @@ width="669">
   label="Uploads"
   layout="topleft"
   name="uploads" />
+  <panel class="panel_preference_discord" filename="panel_preferences_discord.xml"
+         label="Discord" layout="topleft" name="discord" />
  </tab_container>
  
  <filter_editor

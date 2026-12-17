@@ -8,6 +8,8 @@ Open the DMG, drag **Black Dragon** to **Applications**, then eject the disk ima
 
 Press **Command–Shift–S** in-world to take a snapshot. The viewer runs natively on Apple Silicon. The legacy Vivox voice helper is Intel-only.
 
+Mac Preview 2 adds optional [Discord Rich Presence](doc/macos-discord.md). Sign in and open **Preferences → Discord** for a live preview. Sharing is off by default for every avatar.
+
 ## Original project
 
 This project manages the source code for the

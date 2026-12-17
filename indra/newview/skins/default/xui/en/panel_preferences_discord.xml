@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel border="false" follows="left|top|right|bottom" height="408" label="Discord"
+       layout="topleft" left="102" name="discord" top="45" width="510">
+  <text name="discord_heading" layout="topleft" left="14" top="9" width="260" height="23" value="Discord Rich Presence" font="SansSerifLarge" />
+  <text name="discord_status" layout="topleft" left="268" top="12" width="224" height="18" value="Off" halign="right" />
+  <panel name="discord_options" height="241" width="504" layout="topleft" left="0" top="35" border="false">
+  <check_box name="discord_enabled" layout="topleft" left="12" top="0" width="475" height="19" label="Share this avatar’s activity with Discord desktop" />
+  <button name="discord_Private" layout="topleft" left="14" top="26" width="154" height="23" label="Private" tool_tip="Second Life only" />
+  <button name="discord_Balanced" layout="topleft" left="176" top="26" width="154" height="23" label="Balanced" tool_tip="Activity and elapsed time" />
+  <button name="discord_Social" layout="topleft" left="338" top="26" width="154" height="23" label="Social" tool_tip="Activity, elapsed time and download link. Choose personal details below." />
+  <check_box name="discord_activity" layout="topleft" left="12" top="57" width="242" height="19" label="Current activity" />
+  <check_box name="discord_timer" layout="topleft" left="254" top="57" width="242" height="19" label="Session duration" />
+  <check_box name="discord_display" layout="topleft" left="12" top="82" width="242" height="19" label="Custom display name" />
+  <check_box name="discord_username" layout="topleft" left="254" top="82" width="242" height="19" label="Account username" />
+  <check_box name="discord_region" layout="topleft" left="12" top="107" width="242" height="19" label="Region name" />
+  <check_box name="discord_parcel" layout="topleft" left="254" top="107" width="242" height="19" label="Parcel name" />
+  <check_box name="discord_coords" layout="topleft" left="12" top="132" width="242" height="19" label="Coordinates (requires region)" />
+  <check_box name="discord_visit" layout="topleft" left="254" top="132" width="242" height="19" label="Visit link (requires coordinates)" />
+  <check_box name="discord_download" layout="topleft" left="12" top="157" width="242" height="19" label="Download Viewer link" />
+  <check_box name="discord_protect" layout="topleft" left="254" top="157" width="242" height="19" label="Hide restricted locations" />
+  <text name="discord_warning" layout="topleft" left="14" top="186" width="480" height="50" value="Location protection checks parcel access, avatar visibility and region flags. It cannot identify every private place. Leave location fields off for full privacy." word_wrap="true" font="SansSerifSmall" />
+  </panel>
+  <panel name="discord_card" layout="topleft" left="10" top="266" width="484" height="111"
+         background_visible="true" bg_alpha_color="0.075 0.083 0.115 0.96" border="false">
+    <icon name="discord_brand" layout="topleft" left="10" top="10" width="64" height="64" image_name="icons/bd_presence.png" />
+    <text name="discord_title" layout="topleft" left="86" top="8" width="186" height="20"
+          value="Black Dragon" font="SansSerifBold" text_color="White" />
+    <text name="discord_badge" layout="topleft" left="279" top="9" width="193" height="18"
+          value="LIVE PREVIEW" font="SansSerifSmall" halign="right" text_color="0.62 0.72 1 1" />
+    <text name="discord_details" layout="topleft" left="86" top="29" width="392" height="17" value="Second Life" />
+    <text name="discord_state" layout="topleft" left="86" top="48" width="392" height="42"
+          word_wrap="true" parse_urls="false" font="SansSerifSmall" />
+    <text name="discord_links" layout="topleft" left="86" top="89" width="392" height="19"
+          font="SansSerifBold" text_color="0.62 0.72 1 1" />
+  </panel>
+  <text name="discord_hint" layout="topleft" left="14" top="383" width="480" height="18"
+        value="Changes only take effect after OK. Each avatar has separate settings." font="SansSerifSmall" />
+</panel>

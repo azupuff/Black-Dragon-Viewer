@@ -1533,9 +1533,8 @@ bool LLFloaterPreference::postBuild()
 	mAvatarSettingsList->setRightMouseDownCallback(boost::bind(&LLFloaterPreference::onAvatarListRightClick, this, _1, _2, _3));
 	getChild<LLFilterEditor>("people_filter_input")->setCommitCallback(boost::bind(&LLFloaterPreference::onFilterEdit, this, _2));
 
-#ifndef LL_DISCORD
-    LLPanel* panel = getChild<LLPanel>("privacy_preferences_discord");
-    getChild<LLTabContainer>("privacy_tab_container")->removeTabPanel(panel);
+#if !LL_DARWIN
+    getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("discord"));
 #endif
 
 	return true;
@@ -3924,6 +3923,9 @@ private:
 	callback_t mCallback;
 };
 //----------------------------------------------------------------------------
+#if !LL_DARWIN
+static LLPanelInjector<LLPanelPreference> discord_stub("panel_preference_discord");
+#endif
 static LLPanelInjector<LLPanelPreference> t_places("panel_preference");
 LLPanelPreference::LLPanelPreference()
 : LLPanel(),

@@ -15,7 +15,7 @@ include(CMakeCopyIfDifferent)
 include(CubemapToEquirectangularJS)
 include(DBusGlib)
 include(DragDrop)
-if (USE_DISCORD)
+if (USE_DISCORD AND NOT DARWIN)
   include(Discord)
 endif ()
 include(EXPAT)
@@ -1486,7 +1486,7 @@ set_source_files_properties(
    )
 
 if (DARWIN)
-  LIST(APPEND viewer_SOURCE_FILES llappviewermacosx.cpp)
+  LIST(APPEND viewer_SOURCE_FILES llappviewermacosx.cpp bddiscord.cpp)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.mm)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.h)
   LIST(APPEND viewer_SOURCE_FILES llfilepicker_mac.mm)
@@ -2111,7 +2111,7 @@ target_link_libraries(${VIEWER_BINARY_NAME}
         ll::openxr
         )
 
-if (USE_DISCORD)
+if (USE_DISCORD AND NOT DARWIN)
    target_link_libraries(${VIEWER_BINARY_NAME} ll::discord_sdk )
 endif ()
 

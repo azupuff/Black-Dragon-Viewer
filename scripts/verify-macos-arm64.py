@@ -35,6 +35,8 @@ for pattern in [
     "skins/default/xui/en/floater_poser*.xml", "skins/default/xui/en/floater_camera*.xml",
     "app_settings/shaders/class1/deferred/SMAAResolve*.glsl",
     "app_settings/shaders/class*/deferred/volumetricLightF.glsl",
+    "app_settings/settings_per_account.xml", "skins/default/xui/en/floater_preferences.xml",
+    "skins/default/xui/en/panel_preferences_discord.xml", "skins/default/textures/icons/bd_presence.png",
     "featuretable_mac.txt", "blackdragon.icns",
 ]:
     files = list(source.glob(pattern))
@@ -43,4 +45,4 @@ for pattern in [
         copy = resources / original.relative_to(source)
         require(copy.read_bytes() == original.read_bytes(), f"Outdated resource {copy}")
 
-print("Verified arm64 viewer, media plugins, audio libraries and photography resources.")
+print("Verified arm64 viewer, media plugins, audio libraries, photography and Discord resources.")
