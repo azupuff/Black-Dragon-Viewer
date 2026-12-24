@@ -851,55 +851,24 @@ void LLGroupMgr::clearGroupData(const LLUUID& group_id)
 
 void LLGroupMgr::addObserver(LLGroupMgrObserver* observer)
 {
-    if( observer->getID() != LLUUID::null )
-        mObservers.insert(std::pair<LLUUID, LLGroupMgrObserver*>(observer->getID(), observer));
+    if (observer && observer->getID().notNull())
+        mObservers.add(observer->getID(), observer->mRegistration);
 }
 
 void LLGroupMgr::addObserver(const LLUUID& group_id, LLParticularGroupObserver* observer)
 {
-    if(group_id.notNull() && observer)
-    {
-        mParticularObservers[group_id].insert(observer);
-    }
+    if (observer && group_id.notNull())
+        mParticularObservers.add(group_id, observer->mRegistration);
 }
 
 void LLGroupMgr::removeObserver(LLGroupMgrObserver* observer)
 {
-    if (!observer)
-    {
-        return;
-    }
-    observer_multimap_t::iterator it;
-    it = mObservers.find(observer->getID());
-    while (it != mObservers.end())
-    {
-        if (it->second == observer)
-        {
-            mObservers.erase(it);
-            break;
-        }
-        else
-        {
-            ++it;
-        }
-    }
+    if (observer) mObservers.remove(observer->getID(), observer);
 }
 
 void LLGroupMgr::removeObserver(const LLUUID& group_id, LLParticularGroupObserver* observer)
 {
-    if(group_id.isNull() || !observer)
-    {
-        return;
-    }
-
-    observer_map_t::iterator obs_it = mParticularObservers.find(group_id);
-    if(obs_it == mParticularObservers.end())
-        return;
-
-    obs_it->second.erase(observer);
-
-    if (obs_it->second.size() == 0)
-        mParticularObservers.erase(obs_it);
+    if (observer) mParticularObservers.remove(group_id, observer);
 }
 
 LLGroupMgrGroupData* LLGroupMgr::getGroupData(const LLUUID& id)
@@ -1518,36 +1487,24 @@ void LLGroupMgr::addPendingPropertyRequest(const LLUUID& id)
 
 void LLGroupMgr::notifyObservers(LLGroupChange gc)
 {
-    for (group_map_t::iterator gi = mGroups.begin(); gi != mGroups.end(); ++gi)
+    std::vector<LLUUID> pending;
+    for (const auto& group : mGroups)
+        if (group.second->mChanged) pending.push_back(group.first);
+
+    for (const auto& group_id : pending)
     {
-        LLUUID group_id = gi->first;
-        if (gi->second->mChanged)
+        // Observers may clear the group cache or trigger another notification.
+        auto* group = getGroupData(group_id);
+        if (!group || !group->mChanged) continue;
+        group->mChanged = false;
+        mObservers.notify(group_id, [&](LLGroupMgrObserver& observer)
         {
-            // notify LLGroupMgrObserver
-            // Copy the map because observers may remove themselves on update
-            observer_multimap_t observers = mObservers;
-
-            // find all observers for this group id
-            observer_multimap_t::iterator oi = observers.lower_bound(group_id);
-            observer_multimap_t::iterator end = observers.upper_bound(group_id);
-            for (; oi != end; ++oi)
-            {
-                oi->second->changed(gc);
-            }
-            gi->second->mChanged = false;
-
-
-            // notify LLParticularGroupObserver
-            observer_map_t::iterator obs_it = mParticularObservers.find(group_id);
-            if(obs_it == mParticularObservers.end())
-                return;
-
-            observer_set_t& obs = obs_it->second;
-            for (observer_set_t::iterator ob_it = obs.begin(); ob_it != obs.end(); ++ob_it)
-            {
-                (*ob_it)->changed(group_id, gc);
-            }
-        }
+            if (observer.getID() == group_id) observer.changed(gc);
+        });
+        mParticularObservers.notify(group_id, [&](LLParticularGroupObserver& observer)
+        {
+            observer.changed(group_id, gc);
+        });
     }
 }
 
@@ -1562,8 +1519,7 @@ void LLGroupMgr::addGroup(LLGroupMgrGroupData* group_datap)
 
         for (group_map_t::iterator gi = mGroups.begin(); gi != mGroups.end(); ++gi )
         {
-            observer_multimap_t::iterator oi = mObservers.find(gi->first);
-            if (oi == mObservers.end())
+            if (!mObservers.hasObservers(gi->first))
             {
                 if (gi->second
                         && (gi->second->getAccessTime() < oldest_access))

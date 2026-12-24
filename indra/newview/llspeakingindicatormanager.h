@@ -29,6 +29,8 @@
 #ifndef LL_LLSPEAKINGINDICATORMANAGER_H
 #define LL_LLSPEAKINGINDICATORMANAGER_H
 
+#include "llhandle.h"
+
 class SpeakingIndicatorManager;
 
 class LLSpeakingIndicator
@@ -39,6 +41,7 @@ public:
 
 private:
     friend class SpeakingIndicatorManager;
+    LLRootHandle<LLSpeakingIndicator> mRegistration;
     // Accessors for target voice session UUID.
     // They are intended to be used only from SpeakingIndicatorManager to ensure target session is
     // the same indicator was registered with.

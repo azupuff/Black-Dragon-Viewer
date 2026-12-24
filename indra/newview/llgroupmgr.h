@@ -28,6 +28,7 @@
 #define LL_LLGROUPMGR_H
 
 #include "lluuid.h"
+#include "bdobserverlist.h"
 #include "roles_constants.h"
 #include <vector>
 #include <string>
@@ -55,6 +56,8 @@ const U32 GB_MAX_BANNED_AGENTS = 500;
 
 class LLGroupMgrObserver
 {
+    friend class LLGroupMgr;
+    LLRootHandle<LLGroupMgrObserver> mRegistration{this};
 public:
     LLGroupMgrObserver(const LLUUID& id) : mID(id){};
     LLGroupMgrObserver() : mID(LLUUID::null){};
@@ -67,6 +70,8 @@ protected:
 
 class LLParticularGroupObserver
 {
+    friend class LLGroupMgr;
+    LLRootHandle<LLParticularGroupObserver> mRegistration{this};
 public:
     virtual ~LLParticularGroupObserver(){}
     virtual void changed(const LLUUID& group_id, LLGroupChange gc) = 0;
@@ -451,9 +456,6 @@ private:
     bool hasPendingPropertyRequest(const LLUUID& id);
     void addPendingPropertyRequest(const LLUUID& id);
 
-    typedef std::multimap<LLUUID,LLGroupMgrObserver*> observer_multimap_t;
-    observer_multimap_t mObservers;
-
     typedef std::map<LLUUID, LLGroupMgrGroupData*> group_map_t;
     group_map_t mGroups;
 
@@ -461,9 +463,8 @@ private:
     typedef std::map<LLUUID, U64MicrosecondsImplicit> properties_request_map_t;
     properties_request_map_t mPropRequests;
 
-    typedef std::set<LLParticularGroupObserver*> observer_set_t;
-    typedef std::map<LLUUID,observer_set_t> observer_map_t;
-    observer_map_t mParticularObservers;
+    BDObserverList<LLUUID, LLGroupMgrObserver> mObservers;
+    BDObserverList<LLUUID, LLParticularGroupObserver> mParticularObservers;
 
     bool mMemberRequestInFlight { false };
 };

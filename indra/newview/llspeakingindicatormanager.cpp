@@ -28,6 +28,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llspeakingindicatormanager.h"
+#include "bdobserverlist.h"
 
 
 #include "llvoicechannel.h"
@@ -92,11 +93,6 @@ public:
 
 private:
     typedef std::set<LLUUID> speaker_ids_t;
-    typedef std::multimap<LLUUID, LLSpeakingIndicator*> speaking_indicators_mmap_t;
-    typedef speaking_indicators_mmap_t::value_type speaking_indicator_value_t;
-    typedef speaking_indicators_mmap_t::const_iterator indicator_const_iterator;
-    typedef std::pair<indicator_const_iterator, indicator_const_iterator> indicator_range_t;
-
     /**
      * Callback to determine when voice channel is changed.
      *
@@ -113,17 +109,7 @@ private:
      */
     void switchSpeakerIndicators(const speaker_ids_t& speakers_uuids, bool switch_on);
 
-    /**
-     * Ensures that passed instance of Speaking Indicator does not exist among registered ones.
-     * If yes, it will be removed.
-     */
-    void ensureInstanceDoesNotExist(LLSpeakingIndicator* const speaking_indicator);
-
-
-    /**
-     * Multimap with all registered speaking indicators
-     */
-    speaking_indicators_mmap_t mSpeakingIndicators;
+    BDObserverList<LLUUID, LLSpeakingIndicator> mSpeakingIndicators;
 
     /**
      * LUUIDs of avatar for which we have speaking indicators switched on.
@@ -148,12 +134,12 @@ void SpeakingIndicatorManager::registerSpeakingIndicator(const LLUUID& speaker_i
     LL_DEBUGS("SpeakingIndicator") << "Registering indicator: " << speaker_id << "|"<< speaking_indicator << ", session: " << session_id << LL_ENDL;
 
 
-    ensureInstanceDoesNotExist(speaking_indicator);
-
     speaking_indicator->setTargetSessionID(session_id);
-
-    speaking_indicator_value_t value_type(speaker_id, speaking_indicator);
-    mSpeakingIndicators.insert(value_type);
+    // A new binding invalidates pending callbacks for the previous speaker.
+    auto& registration = speaking_indicator->mRegistration;
+    registration.unbind();
+    registration.bind(speaking_indicator);
+    mSpeakingIndicators.add(speaker_id, registration);
 
     speaker_ids_t speakers_uuids;
     bool is_in_same_voice = LLVoiceClient::getInstance()->isParticipant(speaker_id);
@@ -165,17 +151,7 @@ void SpeakingIndicatorManager::registerSpeakingIndicator(const LLUUID& speaker_i
 void SpeakingIndicatorManager::unregisterSpeakingIndicator(const LLUUID& speaker_id, const LLSpeakingIndicator* const speaking_indicator)
 {
     LL_DEBUGS("SpeakingIndicator") << "Unregistering indicator: " << speaker_id << "|"<< speaking_indicator << LL_ENDL;
-    speaking_indicators_mmap_t::iterator it;
-    it = mSpeakingIndicators.find(speaker_id);
-    for (;it != mSpeakingIndicators.end(); ++it)
-    {
-        if (it->second == speaking_indicator)
-        {
-            LL_DEBUGS("SpeakingIndicator") << "Unregistered." << LL_ENDL;
-            mSpeakingIndicators.erase(it);
-            break;
-        }
-    }
+    mSpeakingIndicators.remove(speaker_id, speaking_indicator);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -232,73 +208,17 @@ void SpeakingIndicatorManager::onParticipantsChanged()
 
 void SpeakingIndicatorManager::switchSpeakerIndicators(const speaker_ids_t& speakers_uuids, bool switch_on)
 {
-    LLVoiceChannel* voice_channel = LLVoiceChannel::getCurrentVoiceChannel();
-    LLUUID session_id;
-    if (voice_channel)
+    // The input can alias mSwitchedIndicatorsOn, which nested updates may clear.
+    const auto speakers = speakers_uuids;
+    for (const auto& speaker : speakers)
     {
-        session_id = voice_channel->getSessionID();
-    }
-
-    speaker_ids_t::const_iterator it_uuid = speakers_uuids.begin();
-    for (; it_uuid != speakers_uuids.end(); ++it_uuid)
-    {
-        LL_DEBUGS("SpeakingIndicator") << "Looking for indicator: " << *it_uuid << LL_ENDL;
-        indicator_range_t it_range = mSpeakingIndicators.equal_range(*it_uuid);
-        indicator_const_iterator it_indicator = it_range.first;
-        bool was_found = false;
-        bool was_switched_on = false;
-        for (; it_indicator != it_range.second; ++it_indicator)
+        mSpeakingIndicators.notify(speaker, [&](LLSpeakingIndicator& indicator)
         {
-            was_found = true;
-            LLSpeakingIndicator* indicator = (*it_indicator).second;
-            was_switched_on = was_switched_on || switch_on;
-
-            indicator->switchIndicator(switch_on);
-        }
-
-        if (was_found)
-        {
-            LL_DEBUGS("SpeakingIndicator") << mSpeakingIndicators.count(*it_uuid) << " indicators were found" << LL_ENDL;
-
-            if (switch_on && !was_switched_on)
-            {
-                LL_DEBUGS("SpeakingIndicator") << "but none of them were switched on" << LL_ENDL;
-            }
-
-            if (was_switched_on)
-            {
-                // store switched on indicator to be able switch it off
-                mSwitchedIndicatorsOn.insert(*it_uuid);
-            }
-        }
+            if (switch_on) mSwitchedIndicatorsOn.insert(speaker);
+            indicator.switchIndicator(switch_on);
+        });
     }
 }
-
-void SpeakingIndicatorManager::ensureInstanceDoesNotExist(LLSpeakingIndicator* const speaking_indicator)
-{
-    LL_DEBUGS("SpeakingIndicator") << "Searching for an registered indicator instance: " << speaking_indicator << LL_ENDL;
-    speaking_indicators_mmap_t::iterator it = mSpeakingIndicators.begin();
-    for (;it != mSpeakingIndicators.end(); ++it)
-    {
-        if (it->second == speaking_indicator)
-        {
-            LL_DEBUGS("SpeakingIndicator") << "Found" << LL_ENDL;
-            break;
-        }
-    }
-
-    // It is possible with LLOutputMonitorCtrl the same instance of indicator is registered several
-    // times with different UUIDs. This leads to crash after instance is destroyed because the
-    // only one (specified by UUID in unregisterSpeakingIndicator()) is removed from the map.
-    // So, using stored deleted pointer leads to crash. See EXT-4782.
-    if (it != mSpeakingIndicators.end())
-    {
-        LL_WARNS() << "The same instance of indicator has already been registered, removing it: " << it->first << "|"<< speaking_indicator << LL_ENDL;
-        llassert(it == mSpeakingIndicators.end());
-        mSpeakingIndicators.erase(it);
-    }
-}
-
 
 /************************************************************************/
 /*         LLSpeakingIndicatorManager namespace implementation          */
