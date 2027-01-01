@@ -27,6 +27,7 @@
 #include "llgamecontrol.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 
 #include "SDL3/SDL.h"
@@ -551,10 +552,10 @@ public:
     void onAxis(SDL_JoystickID id, U8 axis, S16 value);
     void onButton(SDL_JoystickID id, U8 button, bool pressed);
 
-    // Re-derives a device's live (post-fix) axis state from its last-known raw
+    // Re-derives a device's live (post-fix) state from its last-known raw
     // values using its *current* Options, instead of waiting for the next
-    // hardware axis event.
-    void recomputeDeviceAxesFromRaw(LLGameControl::Device& device);
+    // hardware event.
+    void recomputeDeviceStateFromRaw(LLGameControl::Device& device);
 
     void clearAllStates();
 
@@ -779,6 +780,9 @@ namespace
     // FlyCam/Mouselook speed multiplier (see LLGameControl::getSpeedFactor()).
     // Absent means the default (1.0, i.e. unscaled) is used.
     const std::string GC_SPEED_FACTOR("SpeedFactor");
+    const std::string GC_EDIT_MODE("EditMode");
+    const std::string GC_WALK_AT("WalkAtPercent");
+    const std::string GC_RUN_AT("RunAtPercent");
     // FlyCam-only flag gating whether a centered crosshair is drawn over the
     // 3D view while flycam is engaged (see LLViewerWindow::draw()).
     // Absent/false means no crosshair is drawn.
@@ -1005,6 +1009,12 @@ namespace
         mappings[GC_MODE_FLYCAM]    = makeMode(flycam_axes, flycam_buttons, flycam_axes_invert);
         mappings[GC_MODE_CAPTIVE]   = makeMode(avatar_axes, avatar_buttons, avatar_axes_invert);
         mappings[GC_MODE_CURSOR]    = makeMode(cursor_axes, cursor_buttons, cursor_axes_invert);
+        for (const auto& mode : {GC_MODE_AVATAR, GC_MODE_MOUSELOOK})
+        {
+            const LLGameControl::StickSettings defaults;
+            mappings[mode][GC_WALK_AT] = defaults.walk;
+            mappings[mode][GC_RUN_AT] = defaults.run;
+        }
         mappings[GC_MODE_AVATAR][GC_SPEED_FACTOR]    = 1.0;
         mappings[GC_MODE_MOUSELOOK][GC_SPEED_FACTOR] = 1.0;
         mappings[GC_MODE_FLYCAM][GC_SPEED_FACTOR]    = 1.0;
@@ -1026,6 +1036,7 @@ namespace
         LLSD settings;
         settings[GC_COMMENT] = "GameControl settings";
         settings[GC_SENDTOSERVER] = false;
+        settings[GC_EDIT_MODE] = GC_MODE_AVATAR;
         settings[GC_MODEMAPPINGS] = buildDefaultModeMappings();
         settings[GC_DEVICES][GC_DEFAULT_DEVICE] = device;
         return settings;
@@ -1445,6 +1456,7 @@ void LLGameControllerManager::applyRememberedDeviceOptions()
     for (LLGameControl::Device& device : mDevices)
     {
         device.loadOptionsFromString(getDeviceOptionsString(device.getGUID()));
+        recomputeDeviceStateFromRaw(device);
     }
 }
 
@@ -1466,20 +1478,10 @@ void LLGameControllerManager::setDeviceOptions(const std::string& guid, const LL
         if (device.getGUID() == guid)
         {
             device.mOptions = options;
-            recomputeDeviceAxesFromRaw(device);
+            recomputeDeviceStateFromRaw(device);
 
-            // remember the options
-            std::string options_str = device.saveOptionsToString(true);
-            auto itr = g_deviceOptions.find(guid);
-            if (itr == g_deviceOptions.end())
-            {
-                g_deviceOptions.insert({guid, options_str});
-            }
-            else
-            {
-                itr->second = options_str;
-            }
-            return;
+            // All controllers sharing this GUID use one saved profile.
+            g_deviceOptions[guid] = device.saveOptionsToString(true);
         }
     }
 }
@@ -1708,8 +1710,19 @@ void LLGameControllerManager::onAxis(SDL_JoystickID id, U8 axis, S16 raw_value)
     routeAxisValue(it->mState, phys, phys_is_trigger, out, fixed_value, raw_value);
 }
 
-void LLGameControllerManager::recomputeDeviceAxesFromRaw(LLGameControl::Device& device)
+void LLGameControllerManager::recomputeDeviceStateFromRaw(LLGameControl::Device& device)
 {
+    // A moved/disabled axis or a button held during a remap can otherwise
+    // leave its old destination latched until another hardware event.
+    auto& state = device.mState;
+    std::fill(state.mAxes.begin(), state.mAxes.end(), 0);
+    std::fill(state.mRawAxes.begin(), state.mRawAxes.end(), 0);
+    state.mButtons = 0;
+    for (U8 button = 0; button < LLGameControl::NUM_BUTTONS; ++button)
+    {
+        if (state.mPhysicalButtons & (1U << button))
+            state.onButton(device.mOptions.mapButton(button), true);
+    }
     for (U8 phys = 0; phys < LLGameControl::NUM_AXES; ++phys)
     {
         S16 raw_value = device.mState.mPhysicalRawAxes[phys];
@@ -1786,6 +1799,7 @@ void LLGameControllerManager::clearAllStates()
         device.mState.clear();
     }
     mExternalServerState.clear();
+    mIsAnalogRunning = false;
     mLastActiveFlags = 0;
     mLastFlycamActionFlags = 0;
 }
@@ -2338,6 +2352,7 @@ void LLGameControllerManager::rebuildActionLookup(bool force)
     {
         return; // already current
     }
+    mIsAnalogRunning = false;
     mLookupMode = mode;
     mLookupCursorOverFlycam = cursor_over_flycam;
     mAxisActionBindings.assign(LLGameControl::NUM_AXES, AxisActionBinding());
@@ -2392,6 +2407,74 @@ void LLGameControllerManager::rebuildActionLookup(bool force)
     applyButtonMappings(LLGameControl::getModeMapping(mode_name, GC_BUTTONS));
 }
 
+LLGameControl::AgentControlMode LLGameControl::getEditMode()
+{
+    const std::string saved = getGameControlSettings()[GC_EDIT_MODE].asString();
+    for (auto mode : {CONTROL_MODE_AVATAR, CONTROL_MODE_MOUSELOOK, CONTROL_MODE_FLYCAM,
+                      CONTROL_MODE_CAPTIVE, CONTROL_MODE_CURSOR})
+    {
+        if (modeToString(mode) == saved) return mode;
+    }
+    return CONTROL_MODE_AVATAR;
+}
+
+void LLGameControl::setEditMode(AgentControlMode mode)
+{
+    ensureGameControlSettings();
+    const auto& name = modeToString(mode);
+    if (!name.empty()) g_gameControlSettings[GC_EDIT_MODE] = name;
+}
+
+LLGameControl::StickSettings LLGameControl::getStickSettings(const std::string& mode)
+{
+    StickSettings result;
+    const LLSD& settings = getGameControlSettings()[GC_MODEMAPPINGS][mode];
+    if (settings[GC_WALK_AT].isInteger())
+        result.walk = std::clamp(settings[GC_WALK_AT].asInteger(), 8, 35);
+    if (settings[GC_RUN_AT].isInteger())
+        result.run = std::clamp(settings[GC_RUN_AT].asInteger(), 50, 101);
+    return result;
+}
+
+void LLGameControl::setStickSettings(const std::string& mode, StickSettings settings)
+{
+    if (mode != GC_MODE_AVATAR && mode != GC_MODE_MOUSELOOK) return;
+    ensureGameControlSettings();
+    auto& target = g_gameControlSettings[GC_MODEMAPPINGS][mode];
+    target[GC_WALK_AT] = std::clamp(settings.walk, 8, 35);
+    target[GC_RUN_AT] = std::clamp(settings.run, 50, 101);
+}
+
+// Keep directional dead zones independent, but measure run travel radially so
+// a full diagonal works too. A short release band prevents walk/run chatter.
+static LLGameControl::StickState evaluateStick(LLGameControl::StickSettings settings,
+                                               S32 forward, S32 sideways, bool wasRunning)
+{
+    LLGameControl::StickState state;
+    state.percent = std::min(100.f, std::hypot(F32(forward), F32(sideways)) * (100.f / 32767.f));
+    state.moving = std::max(forward, sideways) > settings.walk * 32767 / 100;
+    state.running = state.moving && settings.run <= 100 &&
+                    state.percent >= settings.run - (wasRunning ? 6 : 0);
+    return state;
+}
+
+LLGameControl::StickState LLGameControl::previewStick(const std::string& mode, bool wasRunning)
+{
+    // Inspect the edited mode without changing the mode driving the avatar.
+    const LLSD axes = getModeMapping(mode, GC_AXES);
+    auto magnitude = [](U8 axis) -> S32 {
+        return std::abs(S32(g_innerState.mAxes[2*axis]) - S32(g_innerState.mAxes[2*axis+1]));
+    };
+    auto travel = [&](const std::string& action) -> S32 {
+        const auto input = axes[action].asString();
+        if (input == INPUT_AXIS_TRIGGERS)
+            return std::max(magnitude(AXIS_LEFT_TRIGGER), magnitude(AXIS_RIGHT_TRIGGER));
+        const auto channel = channelFromInputName(input);
+        return channel.isAxis() && channel.mIndex < NUM_AXES ? magnitude(channel.mIndex) : 0;
+    };
+    return evaluateStick(getStickSettings(mode), travel("Advance forward/back"), travel("Strafe left/right"), wasRunning);
+}
+
 LLGameControl::AgentActions LLGameControllerManager::computeAgentActions()
 {
     // Ensure the lookup matches the active mode (cheap no-op when up to date).
@@ -2405,7 +2488,9 @@ LLGameControl::AgentActions LLGameControllerManager::computeAgentActions()
     // step through the axis mappings and calculate the combined contribution to various
     // action directions
     const auto& axis_bridge = avatarAxisBridge();
-    S32 movement_magnitude = 0;
+    const auto movementSettings = LLGameControl::getStickSettings(modeToString(g_agentControlMode));
+    S32 advance = 0;
+    S32 strafe = 0;
     S32 yaw_value = 0;
     S32 pitch_value = 0;
     S32 mouse_dx = 0;
@@ -2496,19 +2581,17 @@ LLGameControl::AgentActions LLGameControllerManager::computeAgentActions()
         {
             value = -value;
         }
-        if (value > AXIS_THRESHOLD)
-        {
+        const bool forward = binding.label == "Advance forward/back";
+        const bool sideways = binding.label == "Strafe left/right";
+        const S32 threshold = forward || sideways ? movementSettings.walk * 32767 / 100 : AXIS_THRESHOLD;
+        if (value > threshold)
             result.mControlFlags |= it->second.posFlag;
-        }
-        if (value < -(S32)AXIS_THRESHOLD)
-        {
+        if (value < -threshold)
             result.mControlFlags |= it->second.negFlag;
-        }
-        if (binding.label == "Strafe left/right" || binding.label == "Advance forward/back")
+        if (forward || sideways)
         {
-            // Largest deflection seen on a ground-movement axis (Strafe/Advance) this frame,
-            // drives the analog "is running" hysteresis.
-            movement_magnitude = std::max(movement_magnitude, std::abs(value));
+            S32& component = forward ? advance : strafe;
+            component = std::max(component, std::abs(value));
         }
         else if (binding.label == "Turn left/right" && std::abs(value) > std::abs(yaw_value))
         {
@@ -2520,21 +2603,7 @@ LLGameControl::AgentActions LLGameControllerManager::computeAgentActions()
         }
     }
 
-    // Analog "is running" hysteresis: engage once a movement axis is pushed past
-    // 90% of full deflection, release once every movement axis drops back below
-    // 70%.  The dead zone between the two thresholds avoids flicker right at the
-    // boundary.
-    constexpr F32 RUN_ENGAGE_FRACTION = 0.9f;
-    constexpr F32 RUN_RELEASE_FRACTION = 0.7f;
-    F32 movement_fraction = (F32)movement_magnitude / 32767.f;
-    if (movement_fraction > RUN_ENGAGE_FRACTION)
-    {
-        mIsAnalogRunning = true;
-    }
-    else if (movement_fraction < RUN_RELEASE_FRACTION)
-    {
-        mIsAnalogRunning = false;
-    }
+    mIsAnalogRunning = evaluateStick(movementSettings, advance, strafe, mIsAnalogRunning).running;
 
     // Each pressed button contributes its bound label's action.
     // Most labels in avatarButtonBridge() are level-triggered (held == asserted),
@@ -2583,6 +2652,8 @@ LLGameControl::AgentActions LLGameControllerManager::computeAgentActions()
         {
             // this action corresponds to AGENT_CONTROL_* and sets a bit in mControlFlags
             result.mControlFlags |= it->second;
+            if (label == "Fly up" && (pressed_edges & (1U << btn))) result.mTakeOff = true;
+            if (label == "Fly down") result.mDescend = true;
 
             // but we also want to compute contribution modulation so
             // button input can be reasonably combined with axis input
@@ -3226,8 +3297,7 @@ void LLGameControllerManager::setExternalInput(U32 action_flags, U32 buttons, bo
         { AGENT_CONTROL_UP_POS,    AGENT_CONTROL_UP_NEG,    LLGameControl::AXIS_LEFT_TRIGGER },
     };
 
-    // Approximate the walk/run stick-tilt threshold (see RUN_ENGAGE_FRACTION /
-    // RUN_RELEASE_FRACTION in computeAgentActions()) as a flat 50%: a keyboard
+    // The wire format is independent of local stick preferences. A keyboard
     // "walk" looks like a half-deflected axis, a keyboard "run" looks like a
     // fully-deflected one.
     const S16 magnitude = is_running ? std::numeric_limits<S16>::max()
@@ -3789,7 +3859,8 @@ LLGameControl::InputChannel LLGameControl::getActiveInputChannel()
 {
     InputChannel input;
 
-    ServerState state = g_finalState;
+    // Binding capture must never include simulated keys from the last world frame.
+    const auto& state = g_controllerState;
     if (state.mButtons > 0)
     {
         // check buttons
@@ -4460,7 +4531,7 @@ std::string LLGameControl::stringifyDeviceOptions(const std::string& name,
     auto opts2str = [](size_t i, const Options::AxisOptions& options) -> std::string
         {
             std::string string = options.saveToString();
-            return string.empty() ? string : llformat("%u:%s", i, string.c_str());
+            return string.empty() ? string : llformat("%zu:%s", i, string.c_str());
         };
 
     std::string axis_options_string = join<std::vector<Options::AxisOptions>, Options::AxisOptions>(axis_options, opts2str);
@@ -4471,7 +4542,7 @@ std::string LLGameControl::stringifyDeviceOptions(const std::string& name,
 
     auto map2str = [](size_t index, const U8& value) -> std::string
         {
-            return value == index ? LLStringUtil::null : llformat("%u:%u", index, value);
+            return value == index ? LLStringUtil::null : llformat("%zu:%u", index, unsigned(value));
         };
 
     std::string axis_map_string = join<std::vector<U8>, U8>(axis_map, map2str);

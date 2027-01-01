@@ -56,6 +56,19 @@ namespace
 bool flycamActive = false;
 bool cursorActive = false;
 bool acceptingInput = false;
+bool controllerRunning = false;
+
+// Release only a temporary run we started. Keep the user's Always Run choice
+// and do not touch keyboard running while the controller stays idle.
+void releaseControllerRun()
+{
+    if (controllerRunning && gAgent.getRunning() && !gAgent.getAlwaysRun())
+    {
+        gAgent.clearRunning();
+        if (gAgent.getRegion() && !gDisconnected) gAgent.sendWalkRun(false);
+    }
+    controllerRunning = false;
+}
 U32 previousButtons = 0;
 LLFlycam cameraRig;
 
@@ -288,7 +301,11 @@ void apply(const LLGameControl::AgentActions& actions, F32 dt)
         gViewerWindow->saveLastMouse(cursor);
     }
     mouseButtons(actions.mMouseButtonBits);
-    if (flycamActive) return;
+    if (flycamActive)
+    {
+        releaseControllerRun();
+        return;
+    }
 
     // actions.mIsRunning is derived purely from how hard the controller's own
     // movement axes are pushed (see computeAgentActions()'s analog hysteresis).
@@ -298,8 +315,9 @@ void apply(const LLGameControl::AgentActions& actions, F32 dt)
     // every frame even though the player is moving with the keyboard instead.
     constexpr U32 CONTROLLER_MOVEMENT_FLAGS = AGENT_CONTROL_AT_POS | AGENT_CONTROL_AT_NEG
                                              | AGENT_CONTROL_LEFT_POS | AGENT_CONTROL_LEFT_NEG;
-    if ((actions.mControlFlags & CONTROLLER_MOVEMENT_FLAGS)
-        && actions.mIsRunning != gAgent.getRunning())
+    if (!(actions.mControlFlags & CONTROLLER_MOVEMENT_FLAGS))
+        releaseControllerRun();
+    else if (actions.mIsRunning != gAgent.getRunning())
     {
         if (actions.mIsRunning)
         {
@@ -309,6 +327,7 @@ void apply(const LLGameControl::AgentActions& actions, F32 dt)
         {
             gAgent.clearRunning();
         }
+        controllerRunning = actions.mIsRunning;
         gAgent.sendWalkRun(actions.mIsRunning);
     }
 
@@ -327,6 +346,12 @@ void apply(const LLGameControl::AgentActions& actions, F32 dt)
     static U64 last_non_fly_time = 0;
     direction = (S32)(flags & AGENT_CONTROL_UP_POS)
         - (S32)((flags & AGENT_CONTROL_UP_NEG) >> 1);
+    // The dedicated Fly up binding requests takeoff even when holding
+    // Jump to fly is disabled. setFlying enforces parcel permissions.
+    if (direction > 0 && actions.mTakeOff && !gAgent.getFlying() && !gAgent.upGrabbed())
+        gAgent.setFlying(true);
+    if (direction < 0 && actions.mDescend && !gAgent.getFlying())
+        direction = 0;
     if (direction != 0)
     {
         // HACK: this auto-fly logic based on original code still extant in llviewerinput.cpp::agent_jump()
@@ -514,12 +539,24 @@ void poll()
         && !gViewerWindow->getWindow()->getMinimized() && !gViewerWindow->getShowProgress();
     acceptingInput = focused && LLStartUp::getStartupState() == STATE_STARTED && !LLAppViewer::instance()->logoutRequestSent();
     bool configuring = LLPanelPreferenceGameControl::isConfiguring();
+    static bool wasConfiguring = false;
+    // A button used to test a mapping (especially Speak) is never a command
+    // on the first frame back in-world. Require a fresh press.
+    if (wasConfiguring && !configuring) LLGameControl::clearAllStates();
+    wasConfiguring = configuring;
     LLGameControl::processEvents(focused && (acceptingInput || configuring));
-    if (focused && configuring && LLPanelPreferenceGameControl::isWaitingForInputChannel())
-        LLPanelPreferenceGameControl::applyGameControlInput();
+    if (focused && configuring)
+    {
+        // Keep the meter and button preview live without dispatching actions.
+        if (LLPanelPreferenceGameControl::isWaitingForInputChannel())
+            LLPanelPreferenceGameControl::applyGameControlInput();
+        else
+            LLGameControl::computeFinalState();
+    }
     acceptingInput = acceptingInput && !configuring;
     if (!acceptingInput || !LLGameControl::isEnabled())
     {
+        releaseControllerRun();
         if (previousButtons) mouseButtons(0);
         if (!LLGameControl::isEnabled() || gDisconnected) resetMode();
     }
@@ -584,7 +621,11 @@ void update(F32 dt)
     }
     if (LLGameControl::willControlAvatar() || LLGameControl::willControlFlycam())
         apply(LLGameControl::computeAgentActions(), llclamp(dt,0.f,.1f));
-    else if (previousButtons) mouseButtons(0);
+    else
+    {
+        releaseControllerRun();
+        if (previousButtons) mouseButtons(0);
+    }
 }
 
 bool usingFlycam() { return flycamActive; }

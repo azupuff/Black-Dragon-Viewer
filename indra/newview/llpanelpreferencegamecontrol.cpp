@@ -182,7 +182,7 @@ LLPanelPreferenceGameControl::~LLPanelPreferenceGameControl()
 static LLPanelInjector<LLPanelPreferenceGameControl> t_pref_game_control("panel_preference_game_control");
 
 // Snapshot the panel's UI state as the single "GameControl" setting.
-// The returned map can be persisted (saveSettings) or applied directly to
+// The returned map can be persisted (apply) or applied directly to
 // LLGameControl runtime state via LLGameControl::applySettingsFromLLSD().
 LLSD LLPanelPreferenceGameControl::getSettingsAsLLSD()
 {
@@ -201,30 +201,6 @@ LLSD LLPanelPreferenceGameControl::getSettingsAsLLSD()
     LLSD result = LLSD::emptyMap();
     result["GameControl"] = LLGameControl::compactGameControlSettings(LLGameControl::getGameControlSettings());
     return result;
-}
-
-// Saves current UI state to settings by pushing the "GameControl" snapshot
-// (global action mappings + per-device Config) into gSavedSettings.
-void LLPanelPreferenceGameControl::saveSettings()
-{
-    LLPanelPreference::saveSettings();
-
-    if (mOrigSettings.size() == 0)
-    {
-        rememberOriginalSettings();
-    }
-
-    // Push every entry of the snapshot into gSavedSettings, also tracking
-    // the new value in mSavedValues so the base panel's accounting stays in sync.
-    LLSD settings = getSettingsAsLLSD();
-    for (auto it = settings.beginMap(); it != settings.endMap(); ++it)
-    {
-        if (LLControlVariable* control = gSavedSettings.getControl(it->first))
-        {
-            control->set(it->second);
-            mSavedValues[control] = control->getValue();
-        }
-    }
 }
 
 // Handles row selection in the Actions table.  If the user clicked the editable
@@ -468,7 +444,7 @@ void LLPanelPreferenceGameControl::onCommitInputChannel(LLUICtrl* ctrl)
             }
 
             // Store the mapping directly in LLGameControl's live GameControl settings.
-            // gSavedSettings is updated later via saveSettings() when the user clicks OK.
+            // gSavedSettings is updated later via apply() when the user clicks OK.
             LLGameControl::updateModeMapping(mode, input_type, action, input_value);
             sSelectedCell->setValue(blankIfNone(input_label));
         }
@@ -554,6 +530,14 @@ void LLPanelPreferenceGameControl::applyGameControlInput()
 {
     if (!sGameControlPanel || !sSelectedCombobox)
         return;
+    if (!sSelectedCombobox->getChild<LLScrollListCtrl>("ComboBox")->getVisible())
+    {
+        // Escape or a click away dismissed the selector. Never let a later
+        // stick/button test silently reassign the previously selected action.
+        sGameControlPanel->clearSelectionState();
+        LLGameControl::computeFinalState();
+        return;
+    }
 
     bool wants_axis = (sSelectedGrid == sGameControlPanel->mActionMappingsAxes);
     bool wants_button = (sSelectedGrid == sGameControlPanel->mActionMappingsButtons);
@@ -768,6 +752,20 @@ bool LLPanelPreferenceGameControl::postBuild()
             populateActionMappings();
         });
 
+    mWalkAt = getChild<LLSliderCtrl>("walk_at");
+    mRunAt = getChild<LLSliderCtrl>("run_at");
+    mWalkLabel = getChild<LLTextBox>("walk_label");
+    mRunLabel = getChild<LLTextBox>("run_label");
+    mStickFeedback = getChild<LLTextBox>("stick_feedback");
+    auto updateTravel = [this](LLUICtrl*, const LLSD&) {
+        LLGameControl::setStickSettings(currentEditMode(),
+            {ll_round(mWalkAt->getValueF32()), ll_round(mRunAt->getValueF32())});
+        mPreviewRunning = false;
+        updateStickFeedback();
+    };
+    mWalkAt->setCommitCallback(updateTravel);
+    mRunAt->setCommitCallback(updateTravel);
+
     // Shared by FlyCam, Mouselook, and Avatar: applies to whichever mode is being edited.
     mSliderSpeedFactor = getChild<LLSliderCtrl>("speed_factor");
     mSliderSpeedFactor->setCommitCallback([this](LLUICtrl*, const LLSD&)
@@ -932,20 +930,14 @@ bool LLPanelPreferenceGameControl::postBuild()
 // Loads current LLGameControl state into UI controls and refreshes all tables.
 void LLPanelPreferenceGameControl::onOpen(const LLSD& key)
 {
-    // Sync checkbox with current LLGameControl state
+    // Refocusing this tab must not reset pending edits or the Cancel snapshot.
+    if (!mOrigSettings.isUndefined()) return;
+    mOrigSettings = LLGameControl::getSettingsAsLLSD();
     mCheckGameControlToServer->setValue(LLGameControl::sendToServer());
-
     clearSelectionState();
 
-    // Default to editing whichever mode is currently active in-world, so the
-    // panel opens already showing the mappings the user is presently driving
-    // with; fall back to Avatar (the first action_mode item) when no mode is
-    // active (CONTROL_MODE_NONE, e.g. not yet logged in).
-    LLGameControl::AgentControlMode live_mode = LLGameControl::getAgentControlMode();
-    if (live_mode == LLGameControl::CONTROL_MODE_NONE || !mActionMode->selectByValue((S32)live_mode))
-    {
-        mActionMode->selectFirstItem();
-    }
+    // Sitting down or switching cameras should never switch the mapping editor.
+    mActionMode->setValue(std::to_string(LLGameControl::getEditMode()));
     populateActionMappings();
 
     // Refresh device list and settings
@@ -962,9 +954,6 @@ void LLPanelPreferenceGameControl::onOpen(const LLSD& key)
     // Apply the current mode's enable flag (must run after the blanket enables
     // above): syncs the checkbox and locks the tables if the mode is disabled.
     updateActionModeEnabledUI();
-
-    // Clear original settings - will be populated on first saveSettings() call
-    mOrigSettings = LLSD::emptyMap();
 }
 
   static LLRect computeCellScreenRect(LLScrollListCtrl* grid, LLView* relative_to, S32 row_index, S32 col_index)
@@ -984,6 +973,7 @@ void LLPanelPreferenceGameControl::onOpen(const LLSD& key)
 void LLPanelPreferenceGameControl::draw()
 {
     updateCurrentModeIndicator();
+    if (mTabActions->getVisible()) updateStickFeedback();
     if (mTabDeviceState && mTabDeviceState->getVisible())
     {
         populateDeviceStateValues();
@@ -1004,37 +994,27 @@ void LLPanelPreferenceGameControl::draw()
     LLPanelPreference::draw();
 }
 
-// Called when user clicks OK. Clears selections and prepares for onClose()
+// The parent calls saveSettings() on both opening and OK (and for graphics
+// presets). Only apply() is an actual commit of the controller preferences.
 void LLPanelPreferenceGameControl::apply()
 {
     LLPanelPreference::apply();
     clearSelectionState();
-
-    // Clear mOrigSettings to prevent cancel() from reverting changes.
-    // Note: cancel() is called in onClose() even after OK, so we must clear this.
-    mOrigSettings = LLSD::emptyMap();
-
-    // Note: any settings changes have already been written to global-settings
-    // via the LLControlVariables assigned to the UI elements. LLGameControl has
-    // already loaded from global-settings in saveSettings().
+    mCalibrating = false;
+    LLGameControl::setEditMode(static_cast<LLGameControl::AgentControlMode>(mActionMode->getValue().asInteger()));
+    LLGameControl::applySettingsFromLLSD(getSettingsAsLLSD());
+    if (LLGameControl::isInitialized()) LLGameControl::saveToSettings();
+    mOrigSettings = LLSD();
 }
 
-// Called when user clicks Cancel. Restores all settings to their original values.
 void LLPanelPreferenceGameControl::cancel()
 {
+    if (mOrigSettings.isUndefined()) return;
     LLPanelPreference::cancel();
     clearSelectionState();
-
-    // Skip restore if original settings were cleared in apply().
-    if (mOrigSettings.size() == 0)
-    {
-        return;
-    }
-
-    // Restore in-memory state from the snapshot, then push back to gSavedSettings
-    // via the bulk save path so persistence stays consistent.
+    mCalibrating = false;
     LLGameControl::applySettingsFromLLSD(mOrigSettings);
-    LLGameControl::saveToSettings();
+    mOrigSettings = LLSD();
 }
 
 // Rebuilds the internal device options map from LLGameControl state.
@@ -1324,6 +1304,22 @@ void LLPanelPreferenceGameControl::updateActionModeEnabledUI()
     mCheckFlycamAllowRoll->setVisible(is_flycam);
     mCheckFlycamCrosshair->setVisible(is_flycam);
     mCheckFlycamHideCursor->setVisible(is_flycam);
+    const bool movement = mode == "Avatar" || mode == "Mouselook";
+    mWalkAt->setVisible(movement);
+    mRunAt->setVisible(movement);
+    mWalkLabel->setVisible(movement);
+    mRunLabel->setVisible(movement);
+    mStickFeedback->setVisible(movement);
+    getChildView("turn_label")->setVisible(movement);
+    mPreviewRunning = false;
+    if (movement)
+    {
+        const auto settings = LLGameControl::getStickSettings(mode);
+        mWalkAt->setValue(settings.walk);
+        mRunAt->setValue(settings.run);
+        mWalkAt->setEnabled(enabled);
+        mRunAt->setEnabled(enabled);
+    }
     mSliderSpeedFactor->setVisible(has_speed_factor);
     mSpeedSlowLabel->setVisible(has_speed_factor);
     mSpeedFastLabel->setVisible(has_speed_factor);
@@ -1343,15 +1339,48 @@ void LLPanelPreferenceGameControl::updateActionModeEnabledUI()
     }
 }
 
+// Read only the controller. Do not execute an action while testing bindings.
+void LLPanelPreferenceGameControl::updateStickFeedback()
+{
+    if (!mStickFeedback->getVisible()) return;
+    const auto mode = currentEditMode();
+    const auto settings = LLGameControl::getStickSettings(mode);
+    mWalkLabel->setText(llformat("Walk at %d%%", settings.walk));
+    mRunLabel->setText(settings.run > 100 ? "Walk only" : llformat("Run at %d%%", settings.run));
+    if (!LLGameControl::isEnabled() || !LLGameControl::isModeEnabled(mode))
+    {
+        mStickFeedback->setValue(LLGameControl::isEnabled() ? "Mode disabled" : "Connect a controller");
+        mPreviewRunning = false;
+        return;
+    }
+    const auto movement = LLGameControl::previewStick(mode, mPreviewRunning);
+    mPreviewRunning = movement.running;
+    const auto input = LLGameControl::getActiveInputChannel();
+    if (input.isButton())
+    {
+        const auto value = input.getRemoteName();
+        const auto buttons = LLGameControl::getModeMapping(mode, MODE_INPUT_TYPE_BUTTONS);
+        std::string action = "Unassigned";
+        for (auto it = buttons.beginMap(); it != buttons.endMap(); ++it)
+            if (it->second.asString() == value) action = it->first;
+        mStickFeedback->setText(inputLabel(mButtonInputSelector, value) + " → " + action);
+        return;
+    }
+    const char* gait = movement.running ? "Run" : movement.moving ? "Walk" : "Rest";
+    mStickFeedback->setText(llformat("Stick %d%%   ·   %s", ll_round(movement.percent), gait));
+}
+
 // Shows the live AgentControlMode independent of the mode being edited (mActionMode)
 void LLPanelPreferenceGameControl::updateCurrentModeIndicator()
 {
     LLGameControl::AgentControlMode mode = LLGameControl::getAgentControlMode();
-    if (mode == mLastDrawnControlMode)
+    const auto edit = static_cast<LLGameControl::AgentControlMode>(mActionMode->getValue().asInteger());
+    if (mode == mLastDrawnControlMode && edit == mLastDrawnEditMode)
     {
         return; // no change, skip the string work
     }
     mLastDrawnControlMode = mode;
+    mLastDrawnEditMode = edit;
 
     if (mCurrentModeIndicator)
     {
@@ -1364,7 +1393,9 @@ void LLPanelPreferenceGameControl::updateCurrentModeIndicator()
         };
         auto it = sDisplayNames.find(mode);
         std::string name = (it != sDisplayNames.end()) ? it->second : "None";
-        mCurrentModeIndicator->setText(std::string("Active mode: ") + name);
+        auto editing = sDisplayNames.find(edit);
+        const std::string label = editing != sDisplayNames.end() ? editing->second : "None";
+        mCurrentModeIndicator->setText("Editing " + label + "     |     In world " + name);
     }
 }
 
@@ -2063,12 +2094,13 @@ void LLPanelPreferenceGameControl::onResetActionsToDefaults()
     if (mode == "FlyCam" || mode == "Mouselook" || mode == "Avatar")
     {
         LLGameControl::setSpeedFactor(mode, 1.0f);
+        LLGameControl::setStickSettings(mode, {});
     }
     populateActionMappings();
     updateActionModeEnabledUI(); // syncs mCheckFlycamAllowRoll with the reset value above
 
     // Push the pending UI state into LLGameControl's runtime so the effect is
-    // immediate.  gSavedSettings is updated later via saveSettings() on OK.
+    // immediate.  gSavedSettings is updated later via apply() on OK.
     LLGameControl::applySettingsFromLLSD(getSettingsAsLLSD());
 }
 
@@ -2207,10 +2239,4 @@ void LLPanelPreferenceGameControl::updateAutoCalibration()
 
     mCalibrationSamples.clear();
     mCalibrationSamplesCollected = 0;
-}
-
-// Captures current settings values into mOrigSettings for later restoration upon cancel().
-void LLPanelPreferenceGameControl::rememberOriginalSettings()
-{
-    mOrigSettings = LLGameControl::getSettingsAsLLSD();
 }

@@ -475,7 +475,11 @@ void LLVoiceChannelGroup::activate()
 
         // Mic default state is OFF on initiating/joining Ad-Hoc/Group calls.  It's on for P2P using the AdHoc infra.
 
+#if LL_DARWIN
+        LLVoiceClient::getInstance()->setUserPTTState(false);
+#else
         LLVoiceClient::getInstance()->setUserPTTState(mIsP2P);
+#endif
     }
 }
 
@@ -877,11 +881,15 @@ void LLVoiceChannelP2P::activate()
         // Add the party to the list of people with which we've recently interacted.
         addToTheRecentPeopleList();
 
+#if LL_DARWIN
+        LLVoiceClient::getInstance()->setUserPTTState(false);
+#else
         //Default mic is ON on initiating/joining P2P calls
         if (!LLVoiceClient::getInstance()->getUserPTTState() && LLVoiceClient::getInstance()->getPTTIsToggle())
         {
             LLVoiceClient::getInstance()->inputUserControlState(true);
         }
+#endif
     }
 }
 

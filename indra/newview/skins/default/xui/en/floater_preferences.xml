@@ -327,6 +327,8 @@ width="669">
          label="Discord" layout="topleft" name="discord" />
   <panel class="panel_preference_game_control" filename="panel_preferences_game_control.xml"
          label="Game Controls" layout="topleft" name="game_control" />
+  <panel class="panel_preference_voice_safety" filename="panel_preferences_voice_safety.xml"
+         label="Voice Safety" layout="topleft" name="voice_safety" />
  </tab_container>
  
  <filter_editor

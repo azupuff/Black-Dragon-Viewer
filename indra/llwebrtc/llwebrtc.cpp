@@ -26,6 +26,7 @@
 
 #include "llwebrtc_impl.h"
 #include <algorithm>
+#include <mutex>
 #include <string.h>
 
 #include "api/audio_codecs/audio_decoder_factory.h"
@@ -41,6 +42,22 @@
 
 namespace llwebrtc
 {
+#ifdef __APPLE__
+// WebRTC manages playout. Only the viewer's explicitly approved CoreAudio
+// stream may feed the sender. Serialize frame delivery with transport teardown.
+namespace {
+std::mutex macEngineLock;
+webrtc::AudioTransport* macEngine = nullptr;
+std::atomic<bool> macMuted{true};
+}
+extern "C" __attribute__((visibility("default"))) void bdWebRTCFrame(const int16_t* samples)
+{
+    std::lock_guard<std::mutex> guard(macEngineLock);
+    if (!macEngine || macMuted.load()) return;
+    uint32_t level = 0;
+    macEngine->RecordedDataIsAvailable(samples,480,sizeof(int16_t),1,48000,10,0,0,false,level);
+}
+#endif
 #if WEBRTC_WIN
 static int16_t PLAYOUT_DEVICE_DEFAULT = webrtc::AudioDeviceModule::kDefaultDevice;
 static int16_t RECORD_DEVICE_DEFAULT  = webrtc::AudioDeviceModule::kDefaultDevice;
@@ -61,6 +78,10 @@ LLWebRTCAudioTransport::LLWebRTCAudioTransport() : mMicrophoneEnergy(0.0)
 
 void LLWebRTCAudioTransport::SetEngineTransport(webrtc::AudioTransport* t)
 {
+#ifdef __APPLE__
+    std::lock_guard<std::mutex> guard(macEngineLock);
+    macEngine = t;
+#endif
     engine_.store(t, std::memory_order_release);
 }
 
@@ -75,6 +96,10 @@ int32_t LLWebRTCAudioTransport::RecordedDataIsAvailable(const void* audio_data,
                                                         bool        key_pressed,
                                                         uint32_t&   new_mic_level)
 {
+#ifdef __APPLE__
+    // Reject even an unsolicited capture callback from the default ADM.
+    return 0;
+#endif
     auto* engine = engine_.load(std::memory_order_acquire);
 
     // 1) Deliver to engine (authoritative).
@@ -353,6 +378,13 @@ void LLWebRTCImpl::init()
 
 void LLWebRTCImpl::terminate()
 {
+#ifdef __APPLE__
+    macMuted = true;
+    {
+        std::lock_guard<std::mutex> guard(macEngineLock);
+        macEngine = nullptr;
+    }
+#endif
     mWorkerThread->BlockingCall(
         [this]()
         {
@@ -463,6 +495,9 @@ void LLWebRTCImpl::workerDeployDevices()
         return;
     }
 
+#ifdef __APPLE__
+    mDeviceModule->StopPlayout();
+#else
     int16_t recordingDevice = RECORD_DEVICE_DEFAULT;
     int16_t recording_device_start = 0;
 
@@ -502,6 +537,7 @@ void LLWebRTCImpl::workerDeployDevices()
     mDeviceModule->SetStereoRecording(false);
     mDeviceModule->InitRecording();
 
+#endif
     int16_t playoutDevice = PLAYOUT_DEVICE_DEFAULT;
     int16_t playout_device_start = 0;
     if (mPlayoutDevice != "Default")
@@ -571,6 +607,9 @@ void LLWebRTCImpl::workerDeployDevices()
 
 void LLWebRTCImpl::setCaptureDevice(const std::string &id)
 {
+#ifdef __APPLE__
+    return;
+#endif
 
     if (mRecordingDevice != id)
     {
@@ -729,6 +768,11 @@ void LLWebRTCImpl::setMute(bool mute, int delay_ms)
 
 void LLWebRTCImpl::intSetMute(bool mute, int delay_ms)
 {
+#ifdef __APPLE__
+    macMuted.store(mute);
+    if (mPeerCustomProcessor) mPeerCustomProcessor->setGain(mute ? 0.f : mGain);
+    return;
+#endif
     if (mPeerCustomProcessor)
     {
         mPeerCustomProcessor->setGain(mMute ? 0.0f : mGain);

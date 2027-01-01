@@ -590,6 +590,8 @@ public:
         U32 mMouseButtonBits { 0 }; // press-n-holds
         U32 mControlFlags { 0 };    // translation into AGENT_CONRTOL bits
         bool mIsRunning { false };
+        bool mTakeOff { false }; // explicit Fly up button, distinct from Jump
+        bool mDescend { false }; // explicit Fly down button, distinct from Crouch
 
         // Signed magnitudes ([-1, 1]) of the inputs that set YAW/PITCH bits
         // in mControlFlags'. Used to modulate turn speeds.
@@ -623,8 +625,28 @@ public:
     // These methods help exchange such translations.
     static AgentActions computeAgentActions();
 
+    // The Preferences editor can display a different mode from the live avatar.
+    static AgentControlMode getEditMode();
+    static void setEditMode(AgentControlMode mode);
+
+    // Calibrated stick travel in percent. 101 disables automatic running.
+    struct StickSettings
+    {
+        S32 walk = 12;
+        S32 run = 96;
+    };
+    struct StickState
+    {
+        F32 percent = 0.f;
+        bool moving = false;
+        bool running = false;
+    };
+    static StickSettings getStickSettings(const std::string& mode);
+    static void setStickSettings(const std::string& mode, StickSettings settings);
+    static StickState previewStick(const std::string& mode, bool wasRunning);
+
     // is_running mirrors gAgent::getRunning() (the same walk/run state
-    // computeAgentActions()/RUN_ENGAGE_FRACTION derive from an analog controller
+    // computeAgentActions() derives from an analog controller
     // axis): translated movement axes are set to full deflection when running,
     // half deflection when walking -- approximating the walk/run threshold as a
     // 50% stick tilt, per LLGameControllerManager::computeAgentActions().

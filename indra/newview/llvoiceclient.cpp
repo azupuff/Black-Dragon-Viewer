@@ -27,6 +27,12 @@
 #include "llvoiceclient.h"
 #include "llvoicevivox.h"
 #include "llvoicewebrtc.h"
+#if LL_DARWIN
+#include "bdvoiceaudio.h"
+bool bdVoiceBlocksSpeech();
+#include "llviewerparcelmgr.h"
+#include "llparcel.h"
+#endif
 #include "llviewernetwork.h"
 #include "llviewercontrol.h"
 #include "llcommandhandler.h"
@@ -117,6 +123,12 @@ std::string LLVoiceClientStatusObserver::status2string(LLVoiceClientStatusObserv
 
 LLVoiceModuleInterface *getVoiceModule(const std::string &voice_server_type)
 {
+#if LL_DARWIN
+    // The legacy Vivox daemon can reset the Speak button after WebRTC joins.
+    if (voice_server_type.empty() || voice_server_type == WEBRTC_VOICE_SERVER_TYPE)
+        return LLWebRTCVoiceClient::getInstance();
+    return nullptr;
+#else
     if (voice_server_type == VIVOX_VOICE_SERVER_TYPE || voice_server_type.empty())
     {
         return (LLVoiceModuleInterface *) LLVivoxVoiceClient::getInstance();
@@ -130,6 +142,7 @@ LLVoiceModuleInterface *getVoiceModule(const std::string &voice_server_type)
         LLNotificationsUtil::add("VoiceVersionMismatch");
         return nullptr;
     }
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -178,7 +191,12 @@ void LLVoiceClient::userAuthorized(const std::string& user_id, const LLUUID &age
     }
     mRegionChangedCallbackSlot = gAgent.addRegionChangedCallback(boost::bind(&LLVoiceClient::onRegionChanged, this));
     LLWebRTCVoiceClient::getInstance()->userAuthorized(user_id, agentID);
+#if LL_DARWIN
+    // Login may already have delivered both the region and simulator features.
+    if (gAgent.getRegion()) onRegionChanged();
+#else
     LLVivoxVoiceClient::getInstance()->userAuthorized(user_id, agentID);
+#endif
 }
 
 void LLVoiceClient::handleSimulatorFeaturesReceived(const LLSD &simulatorFeatures)
@@ -186,7 +204,11 @@ void LLVoiceClient::handleSimulatorFeaturesReceived(const LLSD &simulatorFeature
     std::string voiceServerType = simulatorFeatures["VoiceServerType"].asString();
     if (voiceServerType.empty())
     {
+#if LL_DARWIN
+        voiceServerType = WEBRTC_VOICE_SERVER_TYPE;
+#else
         voiceServerType = VIVOX_VOICE_SERVER_TYPE;
+#endif
     }
 
     if (mSpatialVoiceModule && !mNonSpatialVoiceModule)
@@ -199,7 +221,14 @@ void LLVoiceClient::handleSimulatorFeaturesReceived(const LLSD &simulatorFeature
             mSpatialVoiceModule->processChannels(false);
         }
     }
-    setSpatialVoiceModule(simulatorFeatures["VoiceServerType"].asString());
+#if LL_DARWIN
+    if (voiceServerType != WEBRTC_VOICE_SERVER_TYPE)
+    {
+        mSpatialVoiceModule = nullptr;
+        return;
+    }
+#endif
+    setSpatialVoiceModule(voiceServerType);
 
     // if we should be in spatial voice, switch to it and set the creds
     if (mSpatialVoiceModule && !mNonSpatialVoiceModule)
@@ -228,6 +257,12 @@ static void simulator_features_received_callback(const LLUUID& region_id)
 
 void LLVoiceClient::onRegionChanged()
 {
+#if LL_DARWIN
+    // Never apply the previous parcel's credentials to the destination.
+    mSpatialCredentials = LLSD();
+    if (!mNonSpatialVoiceModule) gAgent.setVoiceConnected(false);
+    if (mUserPTTState) setUserPTTState(false);
+#endif
     LLViewerRegion *region = gAgent.getRegion();
     if (region && region->simulatorFeaturesReceived())
     {
@@ -293,7 +328,10 @@ void LLVoiceClient::setHidden(bool hidden)
 
 void LLVoiceClient::terminate()
 {
-    if (LLVivoxVoiceClient::instanceExists())
+#if LL_DARWIN
+    BDVoiceAudio::lock();
+#endif
+    if (LLWebRTCVoiceClient::instanceExists())
     {
         LLWebRTCVoiceClient::getInstance()->terminate();
     }
@@ -336,7 +374,9 @@ void LLVoiceClient::updateSettings()
     updateMicMuteLogic();
 
     LLWebRTCVoiceClient::getInstance()->updateSettings();
+#if !LL_DARWIN
     LLVivoxVoiceClient::getInstance()->updateSettings();
+#endif
 }
 
 //--------------------------------------------------
@@ -344,14 +384,18 @@ void LLVoiceClient::updateSettings()
 
 void LLVoiceClient::tuningStart()
 {
+#if !LL_DARWIN
     LLWebRTCVoiceClient::getInstance()->tuningStart();
     LLVivoxVoiceClient::getInstance()->tuningStart();
+#endif
 }
 
 void LLVoiceClient::tuningStop()
 {
+#if !LL_DARWIN
     LLWebRTCVoiceClient::getInstance()->tuningStop();
     LLVivoxVoiceClient::getInstance()->tuningStop();
+#endif
 }
 
 bool LLVoiceClient::inTuningMode()
@@ -621,6 +665,9 @@ bool LLVoiceClient::voiceEnabled()
 
 void LLVoiceClient::setVoiceEnabled(bool enabled)
 {
+#if LL_DARWIN
+    if (!enabled && instanceExists() && getInstance()->getUserPTTState()) getInstance()->setUserPTTState(false);
+#endif
     if (LLWebRTCVoiceClient::instanceExists())
     {
         LLWebRTCVoiceClient::getInstance()->setVoiceEnabled(enabled);
@@ -647,8 +694,19 @@ void LLVoiceClient::updateMicMuteLogic()
         // Either of these always overrides any other PTT setting.
         new_mic_mute = true;
     }
-    LLWebRTCVoiceClient::getInstance()->setMuteMic(new_mic_mute);
+#if LL_DARWIN
+    // Changing a preference, joining a call or reconnecting must never
+    // implicitly open an input, including with open-mic mode configured.
+    new_mic_mute = new_mic_mute || !mUserPTTState || !voiceEnabled() || !gAgent.isVoiceConnected();
+    if (!BDVoiceAudio::transmit(!new_mic_mute))
+    {
+        mUserPTTState = false;
+        new_mic_mute = true;
+    }
+#else
     LLVivoxVoiceClient::getInstance()->setMuteMic(new_mic_mute);
+#endif
+    LLWebRTCVoiceClient::getInstance()->setMuteMic(new_mic_mute);
 }
 
 void LLVoiceClient::setMuteMic(bool muted)
@@ -671,8 +729,19 @@ void LLVoiceClient::setUserPTTState(bool ptt)
     {
         LLUIUsage::instance().logCommand("Agent.EnableMicrophone");
     }
+#if LL_DARWIN
+    if (ptt && (bdVoiceBlocksSpeech() || !LLAgent::isActionAllowed("speak"))) ptt = false;
+#endif
     mUserPTTState = ptt;
     updateMicMuteLogic();
+#if LL_DARWIN
+    if (ptt && !mUserPTTState)
+    {
+        LLSD args;
+        args["MESSAGE"] = "Microphone locked. Open Preferences > Voice Safety to test and approve your input.";
+        LLNotificationsUtil::add("SystemMessage", args);
+    }
+#endif
     mMicroChangedSignal();
 }
 
@@ -989,6 +1058,13 @@ class LLViewerParcelVoiceInfo : public LLHTTPNode
             //we believe we're in
             if ( body.has("voice_credentials") )
             {
+#if LL_DARWIN
+                auto* region = gAgent.getRegion();
+                auto* parcel = LLViewerParcelMgr::getInstance()->getAgentParcel();
+                if (!region || (body.has("region_name") && body["region_name"].asString() != region->getName()) ||
+                    (parcel && body.has("parcel_local_id") && parcel->getLocalID() > 0 &&
+                     body["parcel_local_id"].asInteger() != parcel->getLocalID())) return;
+#endif
                 LLVoiceClient::getInstance()->setSpatialChannel(body["voice_credentials"]);
             }
         }

@@ -83,7 +83,7 @@
                 follows="top|left"
                 halign="right"
                 top="30"
-                left_pad="8"
+                left="329"
                 height="16"
                 width="32">Slow</text>
             <slider
@@ -141,12 +141,24 @@
                 width="140"
                 label="Restore Defaults"
                 tool_tip="Restores the default action mappings for the current mode."/>
+            <!-- The tab container resizes this panel after XUI construction.
+                 Keep both movement rows anchored above the mappings grid. -->
+            <text name="walk_label" layout="topleft" follows="top|left" left="6" top="32" width="96" height="17" value="Walk at 12%" />
+            <slider name="walk_at" layout="topleft" follows="top|left" left="102" top="33" height="18" width="119"
+                    min_val="8" max_val="35" initial_value="12" increment="1" decimal_digits="0" show_text="false"
+                    tool_tip="How far to move the stick to start walking. Raise this to avoid drift. Device dead zones still apply." />
+            <text name="run_label" layout="topleft" follows="top|left" left="6" top="53" width="96" height="17" value="Run at 96%" />
+            <slider name="run_at" layout="topleft" follows="top|left" left="102" top="54" height="18" width="119"
+                    min_val="50" max_val="101" initial_value="96" increment="1" decimal_digits="0" show_text="false"
+                    tool_tip="Move right for more walking range. All the way right disables stick running. Ease back 6 percentage points to walk again." />
+            <text name="stick_feedback" layout="topleft" follows="top|left" left="233" top="53" width="265" height="17" halign="right" value="" />
+            <text name="turn_label" layout="topleft" follows="top|left" left="233" top="32" width="90" height="17" value="Turn speed" />
             <text
                 type="string"
                 name="current_mode_indicator"
                 layout="topleft"
                 follows="top|left|right"
-                top="68"
+                top="75"
                 left="6"
                 right="-1"
                 height="16">Active mode: </text>
@@ -154,7 +166,7 @@
                 name="action_mappings_panel"
                 layout="topleft"
                 follows="all"
-                top="88"
+                top="97"
                 left="1"
                 right="-1"
                 bottom="-1">
@@ -640,19 +652,19 @@
         width="380"
         height="18">
         <combo_box.item
-            label="South"
+            label="South (A)"
             name="BUTTON_0"
             value="BUTTON_SOUTH"/>
         <combo_box.item
-            label="East"
+            label="East (B)"
             name="BUTTON_1"
             value="BUTTON_EAST"/>
         <combo_box.item
-            label="West"
+            label="West (X)"
             name="BUTTON_2"
             value="BUTTON_WEST"/>
         <combo_box.item
-            label="North"
+            label="North (Y)"
             name="BUTTON_3"
             value="BUTTON_NORTH"/>
         <combo_box.item
@@ -860,6 +872,7 @@
             label="Strafe →"
             name="Strafe right"
             value="Strafe right"/>
+        <combo_box.item label="Toggle flight" name="Toggle fly" value="Toggle fly"/>
         <combo_box.item
             label="Fly ↑"
             name="Fly up"
@@ -989,6 +1002,7 @@
             label="Strafe →"
             name="Strafe right"
             value="Strafe right"/>
+        <combo_box.item label="Toggle flight" name="Toggle fly" value="Toggle fly"/>
         <combo_box.item
             label="Fly ↑"
             name="Fly up"
@@ -1167,6 +1181,7 @@
             label="Strafe →"
             name="Strafe right"
             value="Strafe right"/>
+        <combo_box.item label="Toggle flight" name="Toggle fly" value="Toggle fly"/>
         <combo_box.item
             label="Fly ↑"
             name="Fly up"

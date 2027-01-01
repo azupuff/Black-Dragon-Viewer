@@ -217,7 +217,11 @@ LLWebRTCVoiceClient::LLWebRTCVoiceClient() :
 
     mSpatialCoordsDirty(false),
 
+#if LL_DARWIN
+    mMuteMic(true),
+#else
     mMuteMic(false),
+#endif
 
     mEarLocation(0),
     mMicGain(0.0),
@@ -534,6 +538,35 @@ void LLWebRTCVoiceClient::voiceConnectionCoro()
                 continue;
             }
 
+#if LL_DARWIN
+            // Drain the old session before creating another with the same ID.
+            // Reviving shutdown parcel connections can leave an empty session.
+            if (!mDrainingChannel.empty() && inSpatialChannel())
+            {
+                if (sessionState::hasSession(mDrainingChannel))
+                {
+                    sessionState::processSessionStates();
+                    continue;
+                }
+                mDrainingChannel.clear();
+                mJoinTimer.reset();
+            }
+            if (regionp->getRegionID() != mJoinRegion || !voiceEnabled || mHidden ||
+                !inSpatialChannel() || !LLViewerParcelMgr::getInstance()->allowAgentVoice() ||
+                gAgent.isVoiceConnected())
+            {
+                mJoinRegion = regionp->getRegionID();
+                mJoinTimer.reset();
+                mJoinRetries = 0;
+            }
+            else if (mJoinRetries < 2 && mJoinTimer.getElapsedTimeF32() > 30.f * (1 + mJoinRetries))
+            {
+                ++mJoinRetries;
+                mJoinTimer.reset();
+                reconnectNearby();
+                continue;
+            }
+#endif
             if (!mProcessChannels)
             {
                 // we've switched away from webrtc voice, so shut all channels down.
@@ -894,6 +927,10 @@ void LLWebRTCVoiceClient::refreshDeviceLists(bool clearCurrentList)
 
 void LLWebRTCVoiceClient::setHidden(bool hidden)
 {
+#if LL_DARWIN
+    if (hidden && LLVoiceClient::getInstance()->getUserPTTState())
+        LLVoiceClient::getInstance()->setUserPTTState(false);
+#endif
     mHidden = hidden;
 
     if (inSpatialChannel())
@@ -938,7 +975,7 @@ void LLWebRTCVoiceClient::OnConnectionEstablished(const std::string &channelID, 
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOICE;
 
-    if (gAgent.getRegion()->getRegionID() == regionID)
+    if (gAgent.getRegion() && gAgent.getRegion()->getRegionID() == regionID)
     {
         if (mNextSession && mNextSession->mChannelID == channelID)
         {
@@ -976,11 +1013,15 @@ void LLWebRTCVoiceClient::OnConnectionShutDown(const std::string &channelID, con
 {
     if (mSession && (mSession->mChannelID == channelID))
     {
-        if (gAgent.getRegion()->getRegionID() == regionID)
+        if (gAgent.getRegion() && gAgent.getRegion()->getRegionID() == regionID)
         {
             if (mSession && mSession->mChannelID == channelID)
             {
                 LL_INFOS("Voice") << "Main WebRTC Connection Shut Down." << LL_ENDL;
+#if LL_DARWIN
+                LLVoiceClient::getInstance()->setUserPTTState(false);
+                gAgent.setVoiceConnected(false);
+#endif
             }
         }
         mSession->removeAllParticipants(regionID);
@@ -992,7 +1033,14 @@ void LLWebRTCVoiceClient::OnConnectionFailure(const std::string                 
                                               LLVoiceClientStatusObserver::EStatusType status_type)
 {
     LL_DEBUGS("Voice") << "A connection failed.  channel:" << channelID << LL_ENDL;
-    if (gAgent.getRegion()->getRegionID() == regionID)
+#if LL_DARWIN
+    if (gAgent.getRegion() && gAgent.getRegion()->getRegionID()==regionID && inOrJoiningChannel(channelID))
+    {
+        LLVoiceClient::getInstance()->setUserPTTState(false);
+        gAgent.setVoiceConnected(false);
+    }
+#endif
+    if (gAgent.getRegion() && gAgent.getRegion()->getRegionID() == regionID)
     {
         if (mNextSession && mNextSession->mChannelID == channelID)
         {
@@ -1483,8 +1531,44 @@ void LLWebRTCVoiceClient::leaveNonSpatialChannel()
 
 // determine whether we're processing channels, or whether
 // another voice provider is.
+#if LL_DARWIN
+void LLWebRTCVoiceClient::restoreNearby(const std::string& channelID, const LLUUID& regionID)
+{
+    if (mProcessChannels && mVoiceEnabled && !mHidden && inSpatialChannel() &&
+        inOrJoiningChannel(channelID) && LLViewerParcelMgr::getInstance()->allowAgentVoice())
+        OnConnectionEstablished(channelID, regionID);
+}
+
+void LLWebRTCVoiceClient::reconnectNearby()
+{
+    auto* channel = LLVoiceChannel::getCurrentVoiceChannel();
+    if (!mVoiceEnabled || !inSpatialChannel() || !gAgent.getRegion() || mHidden ||
+        !channel || !channel->getSessionID().isNull() ||
+        !LLViewerParcelMgr::getInstance()->allowAgentVoice()) return;
+    LLSD features;
+    gAgent.getRegion()->getSimulatorFeatures(features);
+    const auto provider = features["VoiceServerType"].asString();
+    if (!provider.empty() && provider != WEBRTC_VOICE_SERVER_TYPE) return;
+    LL_INFOS("Voice") << "Rejoining nearby WebRTC voice while muted" << LL_ENDL;
+    if (mNextSession || mSession)
+        mDrainingChannel = (mNextSession ? mNextSession : mSession)->mChannelID;
+    leaveChannel(true);
+    gAgent.setVoiceConnected(false);
+    mProcessChannels = true;
+    mJoinTimer.reset();
+    updatePosition();
+}
+#endif
+
 void LLWebRTCVoiceClient::processChannels(bool process)
 {
+#if LL_DARWIN
+    if (!process && mProcessChannels)
+    {
+        LLVoiceClient::getInstance()->setUserPTTState(false);
+        gAgent.setVoiceConnected(false);
+    }
+#endif
     mProcessChannels = process;
 }
 
@@ -1536,6 +1620,10 @@ LLSD LLWebRTCVoiceClient::getAudioSessionChannelInfo()
 
 void LLWebRTCVoiceClient::leaveChannel(bool stopTalking)
 {
+#if LL_DARWIN
+    if (mSession || mNextSession) gAgent.setVoiceConnected(false);
+    stopTalking = true;
+#endif
     if (mSession)
     {
         deleteSession(mSession);
@@ -2124,6 +2212,10 @@ bool LLWebRTCVoiceClient::estateSessionState::isRegionWebRTCEnabled(const LLUUID
     bool isWebRTCEnabled = simulatorFeatures.has("VoiceServerType") &&
                           simulatorFeatures["VoiceServerType"].asString() == "webrtc";
 
+#if LL_DARWIN
+    if (region->simulatorFeaturesReceived() && simulatorFeatures["VoiceServerType"].asString().empty())
+        isWebRTCEnabled = true;
+#endif
     if (!isWebRTCEnabled)
     {
         LL_DEBUGS("Voice") << "Region " << regionID << " VoiceServerType is not 'webrtc' (got: "
@@ -2952,6 +3044,12 @@ bool LLVoiceWebRTCConnection::connectionStateMachine()
                 if (isSpatial() && gAgent.getRegion())
                 {
                     bool primary = (mRegionID == gAgent.getRegion()->getRegionID());
+#if LL_DARWIN
+                    // A neighbor can become primary without a fresh join. An
+                    // old connection closing late can also clear its status.
+                    if (primary && !gAgent.isVoiceConnected())
+                        LLWebRTCVoiceClient::getInstance()->restoreNearby(mChannelID, mRegionID);
+#endif
                     if (primary != mPrimary)
                     {
                         mPrimary = primary;

@@ -228,8 +228,18 @@ public:
     int32_t StopPlayout() override { return inner_->StopPlayout(); }
     bool    Playing() const override { return inner_->Playing(); }
 
+#ifdef __APPLE__
+    // Capture is injected via bdWebRTCFrame. Never open the ADM's default mic.
+    int32_t InitRecording() override { return 0; }
+    bool RecordingIsInitialized() const override { return true; }
+    int32_t ForceStartRecording() { return 0; }
+    int32_t ForceStopRecording() { return 0; }
+#else
     int32_t InitRecording() override { return inner_->InitRecording(); }
     bool    RecordingIsInitialized() const override { return inner_->RecordingIsInitialized(); }
+    int32_t ForceStartRecording() { return inner_->StartRecording(); }
+    int32_t ForceStopRecording() { return inner_->StopRecording(); }
+#endif
     int32_t StartRecording() override {
         // ignore start recording as webrtc.lib will
         // send one when streams first connect, resulting
@@ -244,8 +254,6 @@ public:
         // controlled by the app
         return 0;
     }
-    int32_t ForceStartRecording() { return inner_->StartRecording(); }
-    int32_t ForceStopRecording() { return inner_->StopRecording(); }
     bool    Recording() const override { return inner_->Recording(); }
 
     // --- Stereo opts (forward if available on your branch) ---
@@ -325,6 +333,9 @@ public:
     void SetTuningMicGain(float gain) { audio_transport_.SetGain(gain); }
     void  SetTuning(bool tuning, bool mute)
     {
+#ifdef __APPLE__
+        return;
+#endif
         tuning_ = tuning;
         if (tuning)
         {

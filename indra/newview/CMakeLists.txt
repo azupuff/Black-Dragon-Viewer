@@ -1492,6 +1492,8 @@ if (DARWIN)
     ../llwindow/llgamecontroltranslator.cpp
     ../llwindow/llsdl.cpp
     bdgamecontrol.cpp
+    bdvoice.cpp
+    bdvoiceaudio.mm
     llflycam.cpp
     llpanelpreferencegamecontrol.cpp)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx.cpp bddiscord.cpp)
@@ -1502,6 +1504,7 @@ if (DARWIN)
 
   set_source_files_properties(
     llappviewermacosx-objc.mm
+    bdvoiceaudio.mm
     PROPERTIES
     SKIP_PRECOMPILE_HEADERS TRUE
   )
@@ -2120,7 +2123,7 @@ target_link_libraries(${VIEWER_BINARY_NAME}
         )
 
 if (DARWIN)
-   target_link_libraries(${VIEWER_BINARY_NAME} ll::SDL3)
+   target_link_libraries(${VIEWER_BINARY_NAME} ll::SDL3 "-framework AVFoundation" "-framework AudioToolbox" "-framework CoreAudio")
 endif ()
 
 if (USE_DISCORD AND NOT DARWIN)

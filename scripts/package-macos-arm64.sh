@@ -6,8 +6,9 @@ version=$(<indra/newview/BD_VERSION.txt)
 revision="${1:-1}"
 [[ "$revision" =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive Mac build number" >&2; exit 1; }
 name="Black-Dragon-$version-macOS-arm64-$revision.dmg"
-mkdir -p macOS-build
-output="$PWD/macOS-build"
+output="${BD_PACKAGE_DIR:-macOS-build}"
+mkdir -p "$output"
+output=$(cd "$output" && pwd)
 if [[ -e "$output/$name" ]]; then
     echo "Already exists: $name. Choose a new build number." >&2
     exit 1

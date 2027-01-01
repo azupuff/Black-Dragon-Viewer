@@ -29,5 +29,5 @@ with tempfile.TemporaryDirectory() as tmp:
         env=dict(os.environ, CLANG_MODULE_CACHE_PATH=str(build / "ModuleCache")),
     )
     frameworks = build / "packages/lib/release"
-    subprocess.run([binary], cwd=root, check=True,
+    subprocess.run([binary, Path(tmp) / "settings.xml"], cwd=root, check=True,
                    env=dict(os.environ, DYLD_LIBRARY_PATH=f"{frameworks}:{build}/llwebrtc"))

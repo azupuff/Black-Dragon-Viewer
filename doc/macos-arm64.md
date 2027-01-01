@@ -27,7 +27,7 @@ The Mac build uses the SDL3 library and controller font from the pinned Second L
 codesign --verify --strict "macOS-build/Black Dragon.app"
 ```
 
-The verifier checks the arm64 slice of the viewer, SLPlugin, browser, media and audio libraries. It compares the bundled camera presets, poser and snapshot layouts, selected shaders, icon and settings to the checkout. The legacy Vivox SLVoice helper is Intel-only. The WebRTC library is native.
+The verifier checks the arm64 slice of the viewer, SLPlugin, browser, media and audio libraries. It compares the bundled camera presets, poser and snapshot layouts, selected shaders, icon and settings to the checkout. Mac Preview 5 uses native WebRTC only. See [Voice Safety](macos-voice.md) for microphone approval, local playback and nearby recovery. The GLB importer includes [the official rotation fix](https://github.com/secondlife/viewer/pull/6627).
 
 Look under `~/Library/Application Support/BlackDragon/logs/` for the newest BlackDragon log. A successful launch reaches `STATE_LOGIN_WAIT`. Check for shader compile or link errors, especially volumetric light and SMAA T2x. The original login page may report an HTTP 400 for its external Streamable video.
 

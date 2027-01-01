@@ -71,7 +71,7 @@ public:
 
     void apply() override;
     void cancel() override;
-    void saveSettings() override;
+
 
     // Snapshots the panel's UI state as the single "GameControl" setting map.
     // The result can be fed to LLGameControl::applySettingsFromLLSD()
@@ -168,7 +168,13 @@ private:
     void onAutoCalibrate();          // Kick off a new calibration pass
     void updateAutoCalibration();    // Advance the in-progress pass; called once per frame from draw()
 
-    void rememberOriginalSettings();  // Capture settings for cancel restoration
+    void updateStickFeedback();
+    bool mPreviewRunning = false;
+    LLSliderCtrl* mWalkAt = nullptr;
+    LLSliderCtrl* mRunAt = nullptr;
+    LLTextBox* mWalkLabel = nullptr;
+    LLTextBox* mRunLabel = nullptr;
+    LLTextBox* mStickFeedback = nullptr;
 
     // Sends game_control data to server
     LLCheckBoxCtrl* mCheckGameControlToServer { nullptr };
@@ -188,6 +194,7 @@ private:
     LLCheckBoxCtrl* mCheckFlycamHideCursor { nullptr };  // FlyCam-only: hides the mouse cursor while flying (until the mouse moves); hidden for other modes
     LLButton* mRestoreActionsDefaults { nullptr };
     LLTextBox* mCurrentModeIndicator { nullptr };         //mode indicator
+    LLGameControl::AgentControlMode mLastDrawnEditMode { LLGameControl::CONTROL_MODE_NONE };
     LLGameControl::AgentControlMode mLastDrawnControlMode { LLGameControl::CONTROL_MODE_NONE };
     LLScrollListCtrl* mActionMappingsAxes { nullptr };     // Action | Axis Input (axis action block)
     LLScrollListCtrl* mActionMappingsButtons { nullptr };  // Action | Buttons Input (button action block)

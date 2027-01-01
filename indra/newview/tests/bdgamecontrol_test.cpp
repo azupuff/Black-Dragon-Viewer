@@ -2,6 +2,7 @@
 #include "linden_common.h"
 #include "llgamecontrol.h"
 #include "llsdl.h"
+#include "llcontrol.h"
 #include "llsdutil.h"
 #include "llsdserialize.h"
 #include <sstream>
@@ -20,8 +21,9 @@ static GC::AgentActions frame(bool focus = true)
     return GC::computeAgentActions();
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    CHECK(argc==2);
     LLSD saved = LLSD::emptyMap();
     int updates = 0;
     init_sdl("Controller test");
@@ -100,11 +102,127 @@ int main()
     CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, false));
     GC::setAgentControlMode(GC::CONTROL_MODE_AVATAR);
     frame();
-    GC::updateModeMapping("Avatar","Buttons","Jump","BUTTON_NORTH");
+    // Same shape as the compact Avatar settings saved by Preferences.
+    // Existing, previously unbound actions must survive defaults expansion.
+    auto original = GC::getSettingsAsLLSD();
+    CHECK(GC::getEditMode()==GC::CONTROL_MODE_AVATAR);
+    GC::setEditMode(GC::CONTROL_MODE_CURSOR);
+    CHECK(GC::getAgentControlMode()==GC::CONTROL_MODE_AVATAR);
+    GC::updateModeMapping("Avatar","Buttons","Advance forward","BUTTON_NONE");
+    GC::updateModeMapping("Avatar","Buttons","Advance back","BUTTON_NONE");
+    GC::updateModeMapping("Avatar","Buttons","Fly up","BUTTON_DPAD_UP");
+    GC::updateModeMapping("Avatar","Buttons","Fly down","BUTTON_DPAD_DOWN");
+    GC::updateModeMapping("Avatar","Buttons","Toggle speak","BUTTON_NORTH");
+    GC::setSpeedFactor("Avatar",1.25f);
+    auto checkBindings = [&] {
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_DPAD_UP, true));
+        auto up = frame();
+        CHECK(up.mTakeOff && (up.mControlFlags & AGENT_CONTROL_UP_POS));
+        CHECK(!(up.mControlFlags & AGENT_CONTROL_AT_POS));
+        CHECK(GC::getActiveInputChannel().getRemoteName()=="BUTTON_DPAD_UP");
+        CHECK(!frame().mTakeOff);
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_DPAD_UP, false));
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_DPAD_DOWN, true));
+        auto down = frame();
+        CHECK(down.mDescend && (down.mControlFlags & AGENT_CONTROL_UP_NEG));
+        CHECK(!(down.mControlFlags & AGENT_CONTROL_AT_NEG));
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_DPAD_DOWN, false));
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_NORTH, true));
+        // Checks the bit only. No avatar, voice system or microphone in this test.
+        CHECK(frame().mMiscActionBits & GC::AVATAR_ACTION_TOGGLE_SPEAK);
+        CHECK(!(frame().mMiscActionBits & GC::AVATAR_ACTION_TOGGLE_SPEAK));
+        CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_NORTH, false));
+        frame();
+    };
+    checkBindings();
+    GC::applySettingsFromLLSD(GC::getSettingsAsLLSD());
+    GC::saveToSettings();
+    checkBindings();
+    // Use the viewer's real persisted LLSD control and settings-file format.
+    LLControlGroup writing("TestControllerSave");
+    writing.declareLLSD("GameControl", LLSD::emptyMap(), "Controller mappings");
+    writing.setLLSD("GameControl",saved["GameControl"]);
+    CHECK(writing.saveToFile(argv[1],true)==1);
+    LLControlGroup reading("TestControllerLoad");
+    reading.declareLLSD("GameControl", LLSD::emptyMap(), "Controller mappings");
+    CHECK(reading.loadFromFile(argv[1])==1);
+    saved["GameControl"]=reading.getLLSD("GameControl");
+    GC::initByDefault();
+    GC::loadFromSettings();
+    checkBindings();
+    CHECK(GC::getSpeedFactor("Avatar") == 1.25f);
+    GC::setAgentControlMode(GC::CONTROL_MODE_CAPTIVE);
+    CHECK(GC::getEditMode()==GC::CONTROL_MODE_CURSOR);
+    GC::setAgentControlMode(GC::CONTROL_MODE_AVATAR);
+    checkBindings();
+    auto tilt = [&](int x,int y,bool moving,bool run,bool previous=false) {
+        CHECK(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTY,-y));
+        CHECK(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,x));
+        auto result=frame();
+        auto preview=GC::previewStick("Avatar",previous);
+        CHECK(preview.running==run && preview.moving==moving);
+        CHECK(result.mIsRunning==run);
+        CHECK(bool(result.mControlFlags & (AGENT_CONTROL_AT_POS|AGENT_CONTROL_LEFT_NEG))==moving);
+    };
+    tilt(0,2900,false,false);
+    tilt(0,4300,true,false);
+    tilt(0,16384,true,false);
+    tilt(0,30000,true,false);
+    tilt(0,32000,true,true);
+    tilt(0,30200,true,true,true);
+    tilt(0,28700,true,false,true);
+    tilt(23000,23000,true,true);
+    tilt(0,0,false,false,true);
+    GC::setStickSettings("Avatar",{22,101});
+    tilt(0,4900,false,false);
+    tilt(0,32767,true,false);
+    GC::setStickSettings("Avatar",{19,70});
+    GC::applySettingsFromLLSD(GC::getSettingsAsLLSD());
+    GC::saveToSettings();
+    GC::initByDefault();
+    GC::loadFromSettings();
+    CHECK(GC::getStickSettings("Avatar").walk==19 && GC::getStickSettings("Avatar").run==70);
+    CHECK(GC::getStickSettings("Mouselook").run==96);
+    tilt(0,24000,true,true);
+    tilt(0,0,false,false,true);
+    GC::applySettingsFromLLSD(original);
+    CHECK(GC::getEditMode()==GC::CONTROL_MODE_AVATAR);
+    CHECK(GC::getStickSettings("Avatar").run==96);
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_DPAD_UP,true));
+    CHECK(frame().mControlFlags & AGENT_CONTROL_AT_POS);
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_DPAD_UP,false));
+    frame();
+    std::cout << "Remapping, OK, reload, rollback, diagonal walking and run thresholds passed" << std::endl;
+
     GC::setAxisInvert("Avatar","Turn left/right", false);
     auto guid = GC::getDevices().back().getGUID();
     CHECK(guid.size() == 32);
     auto options = GC::getDevices().back().getOptions();
+    // A held physical button must release its old output when remapped.
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,true));
+    CHECK(frame().mControlFlags & AGENT_CONTROL_UP_POS);
+    std::swap(options.getButtonMap()[GC::BUTTON_SOUTH],options.getButtonMap()[GC::BUTTON_EAST]);
+    GC::setDeviceOptions(guid,options);
+    auto remapped = frame();
+    CHECK(remapped.mControlFlags & AGENT_CONTROL_UP_NEG);
+    CHECK(!(remapped.mControlFlags & AGENT_CONTROL_UP_POS));
+    CHECK(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,false));
+    CHECK(!(frame().mControlFlags & (AGENT_CONTROL_UP_NEG|AGENT_CONTROL_UP_POS)));
+    CHECK(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,20000));
+    CHECK(frame().mControlFlags & AGENT_CONTROL_LEFT_NEG);
+    std::swap(options.getAxisMap()[GC::AXIS_LEFTX],options.getAxisMap()[GC::AXIS_RIGHTX]);
+    GC::setDeviceOptions(guid,options);
+    auto axisSwap = frame();
+    CHECK(!(axisSwap.mControlFlags & AGENT_CONTROL_LEFT_NEG));
+    CHECK(axisSwap.mControlFlags & (AGENT_CONTROL_YAW_NEG | AGENT_CONTROL_YAW_POS));
+    CHECK(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0));
+    frame();
+    // Keyboard and stale world input cannot select a new controller binding.
+    GC::setExternalInput(AGENT_CONTROL_UP_NEG,0,true);
+    frame();
+    CHECK(GC::getActiveInputChannel().isNone());
+    GC::setExternalInput(0,0,false);
+    GC::updateModeMapping("Avatar","Buttons","Jump","BUTTON_NORTH");
     options.getAxisOptions()[0].mDeadZone = 4500;
     options.getAxisOptions()[0].mOffset = 160;
     GC::setDeviceOptions(guid,options);
@@ -119,6 +237,8 @@ int main()
     CHECK(!GC::getAxisInvert("Avatar","Turn left/right"));
     CHECK(GC::getDevices().back().getOptions().getAxisOptions()[0].mDeadZone == 4500);
     CHECK(GC::getDevices().back().getOptions().getAxisOptions()[0].mOffset == 160);
+    CHECK(GC::getDevices().back().getOptions().getButtonMap()[GC::BUTTON_SOUTH]==GC::BUTTON_EAST);
+    CHECK(GC::getDevices().back().getOptions().getAxisMap()[GC::AXIS_LEFTX]==GC::AXIS_RIGHTX);
     CHECK(SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_NORTH, true));
     CHECK(frame().mControlFlags & AGENT_CONTROL_UP_POS);
     SDL_CloseJoystick(joystick);

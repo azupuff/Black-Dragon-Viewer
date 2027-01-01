@@ -2,6 +2,20 @@
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:noNamespaceSchemaLocation="llsd.xsd">
 <map>
+  <key>BDVoiceInputUID</key>
+  <map>
+    <key>Comment</key><string>Last selected local input device. Does not grant permission to speak.</string>
+    <key>Persist</key><integer>1</integer>
+    <key>Type</key><string>String</string>
+    <key>Value</key><string />
+  </map>
+  <key>BDVoicePreviewUID</key>
+  <map>
+    <key>Comment</key><string>Last selected local preview device. Does not grant permission to speak.</string>
+    <key>Persist</key><integer>1</integer>
+    <key>Type</key><string>String</string>
+    <key>Value</key><string />
+  </map>
   <key>ImporterDebugVerboseLogging</key>
   <map>
     <key>Comment</key>

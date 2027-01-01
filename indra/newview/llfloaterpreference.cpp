@@ -164,6 +164,9 @@ LLPanelVoiceDeviceSettings::LLPanelVoiceDeviceSettings()
 	mOutputDevice = gSavedSettings.getString("VoiceOutputAudioDevice");
 	mDevicesUpdated = false;
 	mUseTuningMode = true;
+#if LL_DARWIN
+    mUseTuningMode = false;
+#endif
 
 	// grab "live" mic volume level
 	mMicVolume = gSavedSettings.getF32("AudioLevelMic");
@@ -185,6 +188,15 @@ bool LLPanelVoiceDeviceSettings::postBuild()
 
 	mCtrlInputDevices->setCommitCallback(
 		boost::bind(&LLPanelVoiceDeviceSettings::onCommitInputDevice, this));
+#if LL_DARWIN
+    mCtrlInputDevices->setVisible(false);
+    mCtrlInputDevices = nullptr;
+    if (auto* label = findChild<LLTextBox>("input_device"))
+    {
+        label->reshape(370, 18);
+        label->setValue("Choose and test your input in the Voice Safety tab.");
+    }
+#endif
 	mCtrlOutputDevices->setCommitCallback(
 		boost::bind(&LLPanelVoiceDeviceSettings::onCommitOutputDevice, this));
 
@@ -278,7 +290,7 @@ void LLPanelVoiceDeviceSettings::apply()
 
 void LLPanelVoiceDeviceSettings::cancel()
 {
-	gSavedSettings.setString("VoiceInputAudioDevice", mInputDevice);
+	if (mCtrlInputDevices) gSavedSettings.setString("VoiceInputAudioDevice", mInputDevice);
 	gSavedSettings.setString("VoiceOutputAudioDevice", mOutputDevice);
 
 	if(mCtrlInputDevices)
@@ -419,7 +431,7 @@ std::string LLPanelVoiceDeviceSettings::getLocalizedDeviceName(const std::string
 
 void LLPanelVoiceDeviceSettings::onCommitInputDevice()
 {
-	if(LLVoiceClient::getInstance())
+	if(mCtrlInputDevices && LLVoiceClient::getInstance())
 	{
 		LLVoiceClient::getInstance()->setCaptureDevice(
 			mCtrlInputDevices->getValue().asString());
@@ -431,7 +443,7 @@ void LLPanelVoiceDeviceSettings::onCommitOutputDevice()
 	if(LLVoiceClient::getInstance())
 	{
 		LLVoiceClient::getInstance()->setRenderDevice(
-			mCtrlInputDevices->getValue().asString());
+			mCtrlOutputDevices->getValue().asString());
 	}
 }
 
@@ -1536,6 +1548,11 @@ bool LLFloaterPreference::postBuild()
 #if !LL_DARWIN
     getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("discord"));
     getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("game_control"));
+    getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("voice_safety"));
+#else
+    // Vertical tabs use the skin's fixed button height. Keep the last row
+    // clear of the search field and the tab container's scroll arrows.
+    if (getRect().getHeight() < 479) reshape(getRect().getWidth(), 479);
 #endif
 
 	return true;
@@ -3082,6 +3099,14 @@ void LLFloaterPreference::getControlNames(std::vector<std::string>& names)
 //virtual
 void LLFloaterPreference::onClose(bool app_quitting)
 {
+#if LL_DARWIN
+    // Closing with X must discard an unconfirmed approval just like Cancel.
+    if (!app_quitting)
+    {
+        if (auto* safety = findChild<LLPanelPreference>("voice_safety")) safety->cancel();
+        if (auto* controls = findChild<LLPanelPreference>("game_control")) controls->cancel();
+    }
+#endif
 	gSavedSettings.setS32("LastPrefTab", mTabContainer->getCurrentPanelIndex());
 
 	if (mUpdateThread.joinable())
@@ -3929,6 +3954,7 @@ private:
 //----------------------------------------------------------------------------
 #if !LL_DARWIN
 static LLPanelInjector<LLPanelPreference> game_control_stub("panel_preference_game_control");
+static LLPanelInjector<LLPanelPreference> voice_safety_stub("panel_preference_voice_safety");
 static LLPanelInjector<LLPanelPreference> discord_stub("panel_preference_discord");
 #endif
 static LLPanelInjector<LLPanelPreference> t_places("panel_preference");

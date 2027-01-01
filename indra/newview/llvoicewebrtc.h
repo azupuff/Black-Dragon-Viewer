@@ -162,6 +162,10 @@ public:
     void processChannels(bool process) override;
 
     void leaveChannel(bool stopTalking);
+#if LL_DARWIN
+    void reconnectNearby();
+    void restoreNearby(const std::string& channelID, const LLUUID& regionID);
+#endif
 
     bool isCurrentChannel(const LLSD &channelInfo) override;
     bool compareChannels(const LLSD &channelInfo1, const LLSD &channelInfo2) override;
@@ -521,6 +525,12 @@ private:
 
     bool  mVoiceEnabled;
     bool  mProcessChannels;
+#if LL_DARWIN
+    std::string mDrainingChannel;
+    LLTimer mJoinTimer;
+    unsigned mJoinRetries = 0;
+    LLUUID mJoinRegion;
+#endif
 
     typedef std::set<LLVoiceClientParticipantObserver*> observer_set_t;
     observer_set_t mParticipantObservers;

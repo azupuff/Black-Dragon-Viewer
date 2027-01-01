@@ -1883,11 +1883,13 @@ void LLAppViewer::flushLFSIO()
 
 #if LL_DARWIN
 void bdDiscordUpdate(bool shutdown);
+void bdVoiceUpdate(bool shutdown);
 #endif
 bool LLAppViewer::cleanup()
 {
 #if LL_DARWIN
     bdDiscordUpdate(true);
+    bdVoiceUpdate(true);
     BDGameControl::shutdown();
 #endif
     //ditch LLVOAvatarSelf instance
@@ -5090,6 +5092,7 @@ void LLAppViewer::idle()
 {
 #if LL_DARWIN
     bdDiscordUpdate(false);
+    bdVoiceUpdate(false);
 #endif
     LL_PROFILE_ZONE_SCOPED_CATEGORY_APP;
     pingMainloopTimeout("Main:Idle");
