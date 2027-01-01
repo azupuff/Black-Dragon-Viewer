@@ -22,7 +22,7 @@ def executable(contents):
 
 for binary in [
     executable(app), executable(plugin),
-    *[app / "Frameworks" / f"lib{name}.dylib" for name in ("llwebrtc", "openal", "alut", "ndofdev")],
+    *[app / "Frameworks" / f"lib{name}.dylib" for name in ("llwebrtc", "openal", "alut", "ndofdev", "SDL3")],
     plugin / "Frameworks" / "media_plugin_cef.dylib",
     plugin / "Frameworks" / "media_plugin_libvlc.dylib",
     plugin / "Frameworks" / "Chromium Embedded Framework.framework" / "Chromium Embedded Framework",
@@ -37,7 +37,8 @@ for pattern in [
     "app_settings/shaders/class*/deferred/volumetricLightF.glsl",
     "app_settings/settings_per_account.xml", "skins/default/xui/en/floater_preferences.xml",
     "skins/default/xui/en/panel_preferences_discord.xml", "skins/default/textures/icons/bd_presence.png",
-    "featuretable_mac.txt", "blackdragon.icns",
+    "app_settings/gamecontrollerdb.txt", "skins/default/xui/en/panel_preferences_game_control.xml",
+    "fonts/SecondLife-game-control.ttf", "featuretable_mac.txt", "blackdragon.icns",
 ]:
     files = list(source.glob(pattern))
     require(files, f"No source files for {pattern}")
@@ -45,4 +46,6 @@ for pattern in [
         copy = resources / original.relative_to(source)
         require(copy.read_bytes() == original.read_bytes(), f"Outdated resource {copy}")
 
-print("Verified arm64 viewer, media plugins, audio libraries, photography and Discord resources.")
+links = subprocess.check_output(["otool", "-L", str(executable(app))], text=True)
+require("@rpath/libSDL3.dylib" in links, "Viewer must load its packaged SDL3 library")
+print("Verified arm64 viewer, media, photography, Discord and Game Controls resources.")

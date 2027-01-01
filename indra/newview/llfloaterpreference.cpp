@@ -1535,6 +1535,7 @@ bool LLFloaterPreference::postBuild()
 
 #if !LL_DARWIN
     getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("discord"));
+    getChild<LLTabContainer>("pref core")->removeTabPanel(getChild<LLPanel>("game_control"));
 #endif
 
 	return true;
@@ -2855,6 +2856,9 @@ void LLFloaterPreference::cancel()
 
 void LLFloaterPreference::onOpen(const LLSD& key)
 {
+#if LL_DARWIN
+    getChild<LLPanel>("game_control")->onOpen(key);
+#endif
 	// this variable and if that follows it are used to properly handle do not disturb mode response message
 	static bool initialized = false;
 	// if user is logged in and we haven't initialized do not disturb mode response yet, do it
@@ -3924,6 +3928,7 @@ private:
 };
 //----------------------------------------------------------------------------
 #if !LL_DARWIN
+static LLPanelInjector<LLPanelPreference> game_control_stub("panel_preference_game_control");
 static LLPanelInjector<LLPanelPreference> discord_stub("panel_preference_discord");
 #endif
 static LLPanelInjector<LLPanelPreference> t_places("panel_preference");

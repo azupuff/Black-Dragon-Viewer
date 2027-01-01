@@ -15,6 +15,11 @@ The first run installs Python tools into the project's `.venv`, downloads the de
 
 Use the copy in `macOS-build`. Inside a `build-darwin-*` directory the viewer intentionally uses source-tree skins, which can hide packaging errors. Ninja builds create the Cocoa window and menus in code. Xcode builds retain the XIB path. The local build uses OpenAL and the open-source physics implementation. Its ad hoc signature is for local use. This is not a notarized installer.
 
+## Game Controls
+
+See [the Xbox layout, calibration and FlyCam guide](macos-game-controls.md).
+The Mac build uses the SDL3 library and controller font from the pinned Second Life packages. After building, run the virtual controller test with `python3 scripts/test-macos-gamecontrol.py`. This uses the compiled controller code and an in-memory settings store. It does not sign in or change your saved preferences.
+
 ## Checks
 
 ```sh

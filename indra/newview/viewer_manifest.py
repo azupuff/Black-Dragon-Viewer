@@ -69,6 +69,8 @@ class ViewerManifest(LLManifest):
                 self.exclude("logcontrol.xml")
                 self.exclude("logcontrol-dev.xml")
                 self.path("*.ini")
+                if self.args["platform"] == "darwin":
+                    self.path("gamecontrollerdb.txt")
                 self.path("*.xml")
 
                 # include the entire shaders directory recursively
@@ -887,6 +889,7 @@ class Darwin_x86_64_Manifest(ViewerManifest):
             # Remember where we parked this car.
             with self.prefix(src=relpkgdir, dst="Frameworks"):
                 self.path("libndofdev.dylib")
+                self.path("libSDL3.dylib")
 
 
                 if self.args.get('bugsplat'):
@@ -990,6 +993,8 @@ class Darwin_x86_64_Manifest(ViewerManifest):
                     self.path("*.tif")
 
                 self.path("licenses-mac.txt", dst="licenses.txt")
+                for license_name in ("SDL3.txt", "SecondLife-game-control-license.txt"):
+                    self.path(os.path.join(pkgdir, "LICENSES", license_name), dst=license_name)
                 self.path("featuretable_mac.txt")
                 self.path("cube.dae")
 

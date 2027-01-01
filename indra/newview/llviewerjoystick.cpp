@@ -232,8 +232,18 @@ std::string string_from_guid(const GUID &guid)
     return res;
 }
 #elif LL_DARWIN
+// Generic gamepads are handled by SDL3. Only feed 3D mice to libndofdev.
+static bool useMacNDOF(const std::string& name)
+{
+    return name.find("3Dconnexion") != std::string::npos ||
+        name.starts_with("SpaceNavigator") || name.starts_with("SpaceExplorer") ||
+        name.starts_with("SpaceTraveler") || name.starts_with("SpacePilot") ||
+        name.starts_with("SpaceMouse");
+}
+
 static bool macos_devices_callback(std::string&, LLSD& data, void*)
 {
+    if (!useMacNDOF(data["product"].asString())) return false;
     return LLViewerJoystick::getInstance()->initDevice(nullptr, data["product"].asString(), data);
 }
 #endif
@@ -281,6 +291,9 @@ void LLViewerJoystick::setOverrideCamera(bool val)
 NDOF_HotPlugResult LLViewerJoystick::HotPlugAddCallback(NDOF_Device *dev)
 {
 	NDOF_HotPlugResult res = NDOF_DISCARD_HOTPLUGGED;
+#if LL_DARWIN
+    if (!dev || !useMacNDOF(dev->product)) return res;
+#endif
 	if (gJoystick->mDriverState == JDS_UNINITIALIZED)
 	{
 		LL_INFOS("Joystick") << "HotPlugAddCallback: will use device:" << LL_ENDL;
@@ -392,7 +405,7 @@ void LLViewerJoystick::init(bool autoenable)
                 strncpy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
                 strncpy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
 
-                if (ndof_init_first(mNdofDev, nullptr))
+                if (!useMacNDOF(product) || ndof_init_first(mNdofDev, nullptr))
                 {
                     mDriverState = JDS_INITIALIZING;
                     // Saved device no longer exist
@@ -498,7 +511,7 @@ void LLViewerJoystick::initDevice(LLSD& guid)
         strncpy(mNdofDev->manufacturer, manufacturer.c_str(), sizeof(mNdofDev->manufacturer));
         strncpy(mNdofDev->product, product.c_str(), sizeof(mNdofDev->product));
 
-        if (ndof_init_first(mNdofDev, nullptr))
+        if (!useMacNDOF(product) || ndof_init_first(mNdofDev, nullptr))
         {
             mDriverState = JDS_INITIALIZING;
             // Saved device no longer exist
@@ -591,6 +604,13 @@ bool LLViewerJoystick::initDevice(void* preffered_device /* LPDIRECTINPUTDEVICE8
     }
     else
     {
+#if LL_DARWIN
+        if (!useMacNDOF(mNdofDev->product))
+        {
+            mDriverState = JDS_UNINITIALIZED;
+            return false;
+        }
+#endif
         mDriverState = JDS_INITIALIZED;
         return true;
     }

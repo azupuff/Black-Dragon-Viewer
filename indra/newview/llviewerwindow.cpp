@@ -25,6 +25,10 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#if LL_DARWIN
+#include "bdgamecontrol.h"
+#include "llgamecontrol.h"
+#endif
 #include "llviewerwindow.h"
 
 
@@ -2847,7 +2851,16 @@ void LLViewerWindow::draw()
 		// Draw tool specific overlay on world
 		LLToolMgr::getInstance()->getCurrentTool()->draw();
 
-		// Draw all nested UI views.
+#if LL_DARWIN
+        if (BDGameControl::usingFlycam() && LLGameControl::isFlycamCrosshairEnabled())
+        {
+            LLUIImagePtr crosshair = LLUI::getUIImage("crosshairs.tga");
+            if (crosshair)
+                crosshair->draw((getWorldViewRectScaled().getWidth() - crosshair->getWidth()) / 2,
+                                (getWorldViewRectScaled().getHeight() - crosshair->getHeight()) / 2);
+        }
+#endif
+        // Draw all nested UI views.
 		// No translation needed, this view is glued to 0,0
 		mRootView->draw();
 

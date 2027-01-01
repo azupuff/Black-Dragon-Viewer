@@ -25,6 +25,9 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#if LL_DARWIN
+#include "bdgamecontrol.h"
+#endif
 
 #include "llappviewer.h"
 
@@ -1317,6 +1320,9 @@ bool LLAppViewer::init()
 	LLViewerJoystick::getInstance()->init(true);
 	
 	gJoystick->setNeedsReset(true);
+#if LL_DARWIN
+    BDGameControl::init();
+#endif
 
 	LLTextUtil::TextHelpers::iconCallbackCreationFunction = create_text_segment_icon_from_url_match;
 
@@ -1562,6 +1568,9 @@ bool LLAppViewer::doFrame()
                 }
 
                 gViewerWindow->getWindow()->gatherInput();
+#if LL_DARWIN
+                BDGameControl::poll();
+#endif
             }
 
             //memory leaking simulation
@@ -1879,6 +1888,7 @@ bool LLAppViewer::cleanup()
 {
 #if LL_DARWIN
     bdDiscordUpdate(true);
+    BDGameControl::shutdown();
 #endif
     //ditch LLVOAvatarSelf instance
     gAgentAvatarp = NULL;
@@ -5203,6 +5213,9 @@ void LLAppViewer::idle()
             gDragonAnimator.update();
         }
 
+#if LL_DARWIN
+        BDGameControl::update(gFrameDTClamped);
+#endif
         send_agent_update(false);
 
         // After calling send_agent_update() in the mainloop we always clear
@@ -5470,6 +5483,12 @@ void LLAppViewer::idle()
     {
         gAgentPilot.moveCamera();
     }
+#if LL_DARWIN
+    else if (BDGameControl::usingFlycam())
+    {
+        BDGameControl::updateFlycam(gFrameDTClamped);
+    }
+#endif
     else if (LLViewerJoystick::getInstance()->getOverrideCamera())
     {
         LLViewerJoystick::getInstance()->moveFlycam();

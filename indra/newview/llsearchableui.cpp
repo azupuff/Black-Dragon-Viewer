@@ -81,6 +81,12 @@ bool LLSearchableUI::LLPanelData::hightlightAndHide(LLWString const &aFilter)
 
 	if (aFilter.empty())
 	{
+		// Clearing a search must also restore nested tabs (e.g. Game Controls).
+		// setNotHighlighted() alone leaves the entire tab container hidden.
+		for (const auto& child : mChildPanel)
+		{
+			child->hightlightAndHide(aFilter);
+		}
 		return true;
 	}
 

@@ -1486,6 +1486,14 @@ set_source_files_properties(
    )
 
 if (DARWIN)
+  include(SDL3)
+  LIST(APPEND viewer_SOURCE_FILES
+    ../llwindow/llgamecontrol.cpp
+    ../llwindow/llgamecontroltranslator.cpp
+    ../llwindow/llsdl.cpp
+    bdgamecontrol.cpp
+    llflycam.cpp
+    llpanelpreferencegamecontrol.cpp)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx.cpp bddiscord.cpp)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.mm)
   LIST(APPEND viewer_SOURCE_FILES llappviewermacosx-objc.h)
@@ -2110,6 +2118,10 @@ target_link_libraries(${VIEWER_BINARY_NAME}
         ll::tracy
         ll::openxr
         )
+
+if (DARWIN)
+   target_link_libraries(${VIEWER_BINARY_NAME} ll::SDL3)
+endif ()
 
 if (USE_DISCORD AND NOT DARWIN)
    target_link_libraries(${VIEWER_BINARY_NAME} ll::discord_sdk )

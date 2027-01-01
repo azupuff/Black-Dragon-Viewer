@@ -197,4 +197,7 @@
          comment="Size of huge font for LSL editor (points, or 1/72 of an inch)"
          size="12"
          />
+  <font name="SecondLife-game-control">
+    <file>SecondLife-game-control.ttf</file>
+  </font>
 </fonts>

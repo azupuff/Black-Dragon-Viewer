@@ -915,6 +915,7 @@ void send_viewer_stats(bool include_preferences)
 	{
 		bool diffs_only = true; // only log preferences that differ from default
 		body["preferences"]["settings"] = gSavedSettings.asLLSD(diffs_only);
+        body["preferences"]["settings"].erase("GameControl");
 		body["preferences"]["settings_per_account"] = gSavedPerAccountSettings.asLLSD(diffs_only);
 	}
 
